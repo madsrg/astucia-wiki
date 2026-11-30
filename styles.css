@@ -74,6 +74,14 @@ body {
 }
 .env-banner-development { background: #fefcbf; color: #744210; border-bottom: 2px solid #f6e05e; }
 .env-banner-staging     { background: #e9d8fd; color: #44337a; border-bottom: 2px solid #b794f4; }
+/* All AI users paused (modules/ai_pause, administrators only): above the app like the
+   environment banner, amber so it reads as "something is switched off", with Resume. */
+.ai-pause-banner {
+    flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 0.75rem;
+    padding: 5px 1rem; font-size: 0.8rem; font-weight: 600;
+    background: #feebc8; color: #7b341e; border-bottom: 2px solid #f6ad55;
+}
+.ai-pause-banner .btn { padding: 2px 10px; }
 
 .app-container { display: flex; flex: 1; min-height: 0; position: relative; }
 .sidebar { width: 22%; min-width: 250px; background-color: var(--sidebar-bg); color: var(--sidebar-text); padding: 1.5rem; display: flex; flex-direction: column; overflow-y: auto; transition: width 0.2s ease, min-width 0.2s ease, padding 0.2s ease; }
@@ -1087,13 +1095,28 @@ body {
 /* Widen the confirm dialog by 150px (380 → 530) only when it holds the table. The
    :not() matters: /jobs reuses this table class and wants a wider dialog still, and
    without it this later rule would win on source order at equal specificity. */
-#confirm-modal .input-modal-content:has(.ai-users-table:not(.jobs-table)) { max-width: 530px; }
+#confirm-modal .input-modal-content:has(.ai-users-table:not(.jobs-table):not(.ai-usage-table)) { max-width: 530px; }
 .ai-users-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; text-align: left; }
 .ai-users-table th, .ai-users-table td { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border-color); vertical-align: top; }
 .ai-users-table th { color: var(--accent-gray); font-weight: 600; white-space: nowrap; }
 .ai-users-table td:first-child { font-weight: 600; white-space: nowrap; }
 .ai-users-table code { font-size: 0.8rem; background: var(--border-color); padding: 0.05rem 0.35rem; border-radius: 4px; }
 .ai-users-table .ai-users-empty { color: var(--accent-gray); }
+/* /aiTokenUsage: seven days of numbers side by side, so the dialog is wider and the numbers line up. */
+#confirm-modal .input-modal-content:has(.ai-usage-table) { max-width: 860px; }
+.ai-usage-table th.num, .ai-usage-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ai-usage-table tfoot td { font-weight: 600; border-top: 2px solid var(--border-color); border-bottom: none; }
+.ai-usage-table .ai-usage-zero { color: var(--accent-gray); }
+.ai-usage-table td.ai-usage-over { color: var(--accent-danger); font-weight: 600; }
+.ai-usage-summary { margin: 0 0 0.6rem; }
+.admin-ai-limit-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+.admin-ai-limit-bar input { width: 10rem; }
+.admin-ai-limit-bar input[type=checkbox] { width: 16px; }
+.admin-ai-pause-row { flex-basis: 100%; display: flex; align-items: center; gap: 0.5rem; padding-bottom: 0.5rem; margin-bottom: 0.25rem; border-bottom: 1px solid var(--border-color); }
+.admin-ai-pause-row label { font-weight: 600; font-size: 0.85rem; }
+.admin-ai-pause-row.is-paused label { color: #c05621; }
+.admin-ai-usage { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.admin-ai-usage-over { color: var(--accent-danger); font-weight: 600; }
 #agent-instructions-lightbox { z-index: 1050; }
 #api-account-help-lightbox { z-index: 1050; }
 #ai-user-help-lightbox { z-index: 1050; }
@@ -1801,6 +1824,20 @@ body.mobile #viewer-content .code-copy-btn { opacity: 1; }
 /* Icon wrappers */
 .ff-icon-sm svg, .ff-icon-lg svg { display: block; }
 
+/* A page with a chat: a small bubble on the page's icon instead of a separate .chat row
+   (modules/core/page_chats.js). The ring is the background behind it, so the bubble reads
+   as sitting on the icon — dark in the sidebar, white in the folder view. */
+/* The page's own chat button, when the page has a chat: the bubble filled in the chat colour. */
+#page-chat-btn.has-page-chat svg path { fill: #38b2ac; stroke: #38b2ac; }
+#page-chat-btn.has-page-chat svg line { stroke: #fff; }
+.has-page-chat { position: relative; display: inline-flex; }
+.page-chat-badge { position: absolute; right: -5px; bottom: -3px; line-height: 0; color: #38b2ac; pointer-events: none; }
+.page-chat-badge svg { display: block; }
+.page-chat-badge svg path { stroke: #fff; }
+#file-navigator .page-chat-badge svg path, #file-browser .page-chat-badge svg path { stroke: var(--sidebar-bg); }
+.fv-icon-lg .page-chat-badge { right: -2px; bottom: 0; }
+.fv-icon-lg .page-chat-badge svg { width: 18px; height: 18px; }
+
 /* Folder listing — same three view modes as the files library, over wiki content.
    Rows navigate in-app rather than linking out, so the whole row is the target. */
 .fv-row { cursor: pointer; }
@@ -1821,6 +1858,7 @@ body.mobile #viewer-content .code-copy-btn { opacity: 1; }
 :is(.role-reader, .space-readonly) #favorite-btn,
 :is(.role-reader, .space-readonly) .pane-tab[data-pane="saved"],
 :is(.role-reader, .space-readonly) #delete-btn,
+:is(.role-reader, .space-readonly) #pc-delete-btn,
 :is(.role-reader, .space-readonly) #copy-btn,
 :is(.role-reader, .space-readonly) #move-btn,
 :is(.role-reader, .space-readonly) #rename-btn,
@@ -1858,9 +1896,9 @@ body.mobile #viewer-content .code-copy-btn { opacity: 1; }
 .admin-group { display: inline-flex; align-items: center; gap: 6px; }
 .admin-group svg { flex-shrink: 0; }
 .admin-tab-bar { display: flex; gap: 2px; background: #f0f4f8; border-radius: 6px; padding: 3px; margin-bottom: 0.65rem; flex-shrink: 0; }
-.admin-tab { background: none; border: none; padding: 5px 14px; border-radius: 4px; font-size: 0.82rem; font-weight: 500; cursor: pointer; color: var(--accent-gray); transition: background 0.15s, color 0.15s; }
-.admin-tab.active { background: white; color: var(--text-color); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
-.admin-tab:not(.active):hover { color: var(--text-color); }
+.admin-tab, .ai-f-tab { background: none; border: none; padding: 5px 14px; border-radius: 4px; font-size: 0.82rem; font-weight: 500; cursor: pointer; color: var(--accent-gray); transition: background 0.15s, color 0.15s; }
+.admin-tab.active, .ai-f-tab.active { background: white; color: var(--text-color); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+.admin-tab:not(.active):hover, .ai-f-tab:not(.active):hover { color: var(--text-color); }
 .admin-tab:has(svg) { display: inline-flex; align-items: center; gap: 6px; }
 .admin-tab svg { flex-shrink: 0; opacity: 0.75; }
 .admin-tab.active svg { opacity: 1; }
@@ -1902,11 +1940,18 @@ body.mobile #viewer-content .code-copy-btn { opacity: 1; }
 .admin-spaces-wrap { position: relative; display: inline-block; }
 .admin-spaces-btn { font-size: 0.8rem; background: #f7fafc; border: 1px solid #cbd5e0; border-radius: 4px; padding: 3px 8px; cursor: pointer; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 .admin-spaces-btn:hover { background: #edf2f7; }
-.admin-spaces-dropdown { position: absolute; top: calc(100% + 2px); left: 0; min-width: 160px; background: #fff; border: 1px solid #cbd5e0; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.12); z-index: 500; padding: 6px 0; }
-.admin-spaces-option { display: flex; align-items: center; gap: 7px; padding: 5px 12px; font-size: 0.82rem; cursor: pointer; user-select: none; }
+/* As wide as its longest Space name: the wrap is a narrow inline-block, so without
+   `max-content` an absolute child shrinks to min-width and long names break over lines. */
+.admin-spaces-dropdown { position: absolute; top: calc(100% + 2px); left: 0; min-width: 160px; width: max-content; max-width: 80vw; background: #fff; border: 1px solid #cbd5e0; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.12); z-index: 500; padding: 4px 0; }
+/* Two classes so it beats `.form-group label` (block, 0.5rem margin, bold), which reached
+   these options inside the AI user and API account forms. */
+.admin-spaces-dropdown .admin-spaces-option { display: flex; align-items: center; gap: 7px; margin: 0; padding: 3px 12px; font-size: 0.82rem; font-weight: normal; white-space: nowrap; cursor: pointer; user-select: none; }
 .admin-spaces-option:hover { background: #f7fafc; }
 .admin-spaces-option input[type=checkbox] { cursor: pointer; }
 .admin-spaces-sep { border-top: 1px solid #e2e8f0; margin: 4px 0; }
+/* Eight Spaces per column, then a new column: 9–16 make two, 17–24 three. Rows past the
+   last item are empty `auto` tracks and take no height. */
+.admin-spaces-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, auto); }
 .admin-you-badge { font-size: 0.65rem; font-weight: 700; background: #ebf8ff; color: #2b6cb0; border: 1px solid #bee3f8; border-radius: 10px; padding: 1px 6px; white-space: nowrap; }
 .admin-role-select { font-size: 0.85rem; padding: 3px 6px; width: auto; min-width: 100px; }
 .admin-del-btn { padding: 3px 7px; line-height: 1; }
@@ -2251,7 +2296,36 @@ button.avatar-circle:hover, button.avatar-circle:focus-visible { border-color: v
 .avatar-grid .avatar-circle { width: 40px; height: 40px; margin: 0; }
 .admin-api-badge { display: inline-block; font-size: 0.65rem; font-weight: 700; background: #d1fae5; color: #065f46; border-radius: 99px; padding: 1px 6px; margin-left: 4px; vertical-align: middle; letter-spacing: 0.03em; }
 .admin-ai-form { display: flex; flex-direction: column; gap: 0; padding: 0 15px 1rem 0; }
+/* The AI user form: a header that stays put (who, on/off, Save), then five tabs. */
+.ai-f-head { position: sticky; top: 0; z-index: 2; background: white; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; padding: 0.25rem 0 0.6rem; }
+.ai-f-head-id { display: flex; align-items: center; gap: 1rem; min-width: 0; }
+.ai-f-head-name { font-weight: 600; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 22rem; }
+.ai-f-head-name.is-placeholder { color: var(--accent-gray); font-weight: 500; }
+.ai-f-head-btns { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.ai-f-tabbar { align-self: flex-start; flex-wrap: wrap; }
+.ai-f-tab.needs-attention::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #e53e3e; margin-left: 6px; vertical-align: middle; }
+.ai-f-pane.hidden { display: none; }
+.ai-f-advanced { border-top: 1px solid var(--border-color); padding-top: 0.6rem; }
+.ai-f-advanced > summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem; }
+.ai-f-advanced > summary .form-hint { font-weight: 400; margin-left: 0.4rem; }
+.ai-f-advanced[open] > .form-group { margin-top: 0.6rem; }
 .admin-ai-form-section { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.75rem 0; }
+/* A token count, not a sentence: the AI user's daily limit needs no full-width box. */
+#ai-f-daily-limit { width: 150px; }
+/* The AI user's wiki tools (US-0025): reading and writing side by side, one compact row per
+   tool. Two classes on the row so it beats `.form-group label` (block, margin, bold). */
+.ai-f-tool-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0.25rem 1.5rem; }
+.ai-f-tool-group-head { display: flex; align-items: baseline; gap: 0.6rem; margin: 0.25rem 0 0.2rem; }
+.ai-f-tool-group-title { font-size: 0.78rem; font-weight: 700; color: var(--accent-gray); margin-right: auto; }
+.ai-f-tools-bulk { background: none; border: none; padding: 0; font-size: 0.75rem; color: var(--accent-blue); cursor: pointer; }
+.ai-f-tools-bulk:hover:not(:disabled) { text-decoration: underline; }
+.ai-f-tools-bulk:disabled { color: var(--accent-gray); opacity: 0.5; cursor: not-allowed; }
+.ai-f-tool-groups .ai-f-tool-row { display: flex; align-items: baseline; gap: 0.45rem; margin: 0; padding: 2px 0; font-weight: normal; font-size: 0.82rem; cursor: pointer; }
+.ai-f-tool-row input { flex: none; position: relative; top: 2px; }
+.ai-f-tool-row code { font-size: 0.78rem; white-space: nowrap; }
+.ai-f-tool-desc { color: var(--accent-gray); }
+.ai-f-tool-group.is-disabled .ai-f-tool-row { opacity: 0.5; cursor: not-allowed; }
+.ai-f-tools-reader-note { margin: 0 0 0.25rem; }
 .admin-ai-form-section-header { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent-gray); border-bottom: 1px solid var(--border-color); padding-bottom: 0.35rem; margin-top: 0.25rem; }
 .admin-ai-form-row { display: flex; gap: 1rem; }
 .admin-ai-form-row .form-group { flex: 1; margin: 0; }
@@ -2527,6 +2601,7 @@ button.avatar-circle:hover, button.avatar-circle:focus-visible { border-color: v
 .pc-close-btn, .pc-panel-btn { background: none; border: none; color: var(--accent-gray); cursor: pointer; padding: 0 4px; line-height: 1; display: flex; align-items: center; }
 .pc-close-btn { font-size: 1.1rem; }
 .pc-close-btn:hover, .pc-panel-btn:hover { color: var(--text-color); }
+.pc-delete-btn:hover { color: var(--accent-danger); }
 #pc-messages {
     flex: 1;
     overflow-y: auto;
@@ -3162,6 +3237,7 @@ body.mobile #viewer-content .wk-fields > dd { margin-bottom: 0.4rem; }
 .item-view-comments { border-left: 1px solid var(--border-color); padding-left: 1rem; min-width: 0; }
 .item-view-comments h4 { margin: 0 0 0.5rem; font-size: 0.95rem; }
 .comment-none { color: var(--accent-gray); font-size: 0.85rem; list-style: none; }
+.item-view-tracking { margin-top: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--border-color); color: var(--accent-gray); font-size: 0.8rem; display: flex; flex-direction: column; gap: 0.15rem; }
 body.mobile #item-view-modal-content.has-comments { grid-template-columns: 1fr; overflow-y: auto; }
 body.mobile #item-view-modal-content.has-comments > * { overflow: visible; }
 body.mobile .item-view-comments { border-left: none; padding-left: 0; border-top: 1px solid var(--border-color); padding-top: 0.75rem; }

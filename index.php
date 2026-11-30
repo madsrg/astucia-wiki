@@ -77,6 +77,9 @@ $setupAutoshow = $userRole === 'admin' && !$isAnonymous && wiki_setup_autoshow()
             <div class="pc-panel-header">
                 <span class="pc-panel-title" id="pc-panel-title" data-i18n="page-chat.panel-title">Page Chat</span>
                 <span class="pc-panel-actions">
+                    <button id="pc-delete-btn" class="pc-panel-btn pc-delete-btn" data-i18n-title="page-chat.delete-btn" title="Delete page chat">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+                    </button>
                     <button id="pc-expand-btn" class="pc-panel-btn" data-i18n-title="page-chat.expand-btn" title="Open as a page">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>
                     </button>

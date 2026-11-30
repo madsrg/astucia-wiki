@@ -444,11 +444,13 @@ const spacesFieldHtml = (prefix, current) => {
                     <span>${t('admin.users.all-spaces')}</span>
                 </label>
                 <div class="admin-spaces-sep"></div>
+                <div class="admin-spaces-grid">
                 ${allSpaces.map(sp => `
                     <label class="admin-spaces-option">
                         <input type="checkbox" class="${prefix}-spaces-cb" value="${escHtml(sp)}" ${!isAll && current.includes(sp) ? 'checked' : ''} ${isAll ? 'disabled' : ''}>
                         <span>${escHtml(sp)}</span>
                     </label>`).join('')}
+                </div>
             </div>
         </div>`;
 };
@@ -556,7 +558,10 @@ const makeSpacesCell = (u, i) => {
     sep.className = 'admin-spaces-sep';
     dropdown.appendChild(sep);
 
-    // Individual space checkboxes
+    // Individual space checkboxes, in columns of eight (.admin-spaces-grid)
+    const grid = document.createElement('div');
+    grid.className = 'admin-spaces-grid';
+    dropdown.appendChild(grid);
     allSpaces.forEach(space => {
         const row = document.createElement('label');
         row.className = 'admin-spaces-option';
@@ -577,7 +582,7 @@ const makeSpacesCell = (u, i) => {
             markDirty();
         });
 
-        dropdown.appendChild(row);
+        grid.appendChild(row);
     });
 
     allCb.addEventListener('change', () => {
@@ -1617,6 +1622,8 @@ const showBuiltinInstructions = async () => {
 
 // The vendored avatar ids (avatars/avatars.json), delivered with the AI user list.
 let aiAvatarIds = [];
+// The wiki's own tools ({name, write}), delivered with the AI user list (US-0025).
+let aiWikiTools = [];
 
 
 const renderAiUserList = () => {
@@ -1635,7 +1642,7 @@ const renderAiUserList = () => {
 
     const table = document.createElement('table');
     table.className = 'admin-table';
-    table.innerHTML = `<thead><tr><th></th><th>${t('admin.ai.name')}</th><th>${t('admin.ai.role')}</th><th>${t('admin.col.spaces')}</th><th>${t('admin.ai.model')}</th><th>${t('admin.ai.connection')}</th><th></th></tr></thead>`;
+    table.innerHTML = `<thead><tr><th></th><th>${t('admin.ai.name')}</th><th>${t('admin.ai.role')}</th><th>${t('admin.col.spaces')}</th><th>${t('admin.ai.model')}</th><th>${t('admin.ai.connection')}</th><th>${t('admin.ai.usage-today')}</th><th></th></tr></thead>`;
     const tbody = document.createElement('tbody');
 
     aiUsers.forEach(u => {
@@ -1689,6 +1696,13 @@ const renderAiUserList = () => {
             : (cfg.connection_name || t('admin.ai.connection-none'));
         tdUrl.title = cfg.api_url || '';
 
+        // Tokens used today (input + output), against this AI's own daily limit when it has one.
+        const tdUsage = document.createElement('td');
+        tdUsage.className = 'admin-ai-usage';
+        const used = Number(u.usage_today || 0), lim = Number(cfg.daily_token_limit || 0);
+        tdUsage.textContent = lim ? `${fmtTokens(used)} / ${fmtTokens(lim)}` : fmtTokens(used);
+        if (lim && used >= lim) tdUsage.classList.add('admin-ai-usage-over');
+
         const tdActions = document.createElement('td');
         tdActions.style.cssText = 'white-space:nowrap;display:flex;gap:4px;align-items:center;';
 
@@ -1704,25 +1718,83 @@ const renderAiUserList = () => {
         delBtn.addEventListener('click', () => deleteAiUser(u));
 
         tdActions.append(editBtn, delBtn);
-        tr.append(tdOn, tdName, tdRole, tdSpaces, tdModel, tdUrl, tdActions);
+        tr.append(tdOn, tdName, tdRole, tdSpaces, tdModel, tdUrl, tdUsage, tdActions);
         tbody.appendChild(tr);
     });
 
     table.appendChild(tbody);
     container.innerHTML = '';
-    container.appendChild(table);
+    container.append(renderAiLimitBar(), table);
+};
+
+// ── The wiki-wide daily token limit (ai_usage.php) ──────────────────────────────
+// Above the AI user list: the limit for all AI users together, and today's total. Each AI
+// user's own limit is on its form. A limit stops new runs, never one that has started.
+let aiLimit = { limit: 0, used_today: 0 };
+// "Pause all AI users" (US-0027): null, or {at, by, by_uid}. On this bar because it is
+// wiki-wide, like the limit; the banner (modules/ai_pause) is what every page shows.
+let aiPause = null;
+// Resumed from the banner while this panel is open: keep the switch in step.
+document.addEventListener('wiki:ai-pause', (e) => {
+    aiPause = e.detail?.paused || null;
+    const cb = document.getElementById('admin-ai-pause');
+    if (cb) { cb.checked = !!aiPause; cb.closest('.admin-ai-pause-row')?.classList.toggle('is-paused', !!aiPause); }
+});
+const fmtTokens = (n) => new Intl.NumberFormat().format(Number(n) || 0);
+const renderAiLimitBar = () => {
+    const bar = document.createElement('div');
+    bar.className = 'admin-ai-limit-bar';
+    bar.innerHTML = `<div class="admin-ai-pause-row${aiPause ? ' is-paused' : ''}">
+            <input type="checkbox" id="admin-ai-pause" class="space-settings-switch" ${aiPause ? 'checked' : ''}>
+            <label for="admin-ai-pause">${escHtml(t('admin.ai.pause-label'))}</label>
+            <span class="form-hint" style="margin:0">${escHtml(t('admin.ai.pause-hint'))}</span>
+        </div>
+        <label for="admin-ai-limit">${escHtml(t('admin.ai.daily-limit-wiki'))}</label>
+        <input type="number" id="admin-ai-limit" class="form-control" min="0" step="1000" value="${Number(aiLimit.limit) || 0}">
+        <button type="button" class="btn btn-sm btn-blue" id="admin-ai-limit-save">${escHtml(t('btn.save'))}</button>
+        <span class="form-hint" id="admin-ai-limit-used">${escHtml(t('admin.ai.daily-limit-used', { used: fmtTokens(aiLimit.used_today) }))}</span>
+        <p class="form-hint" style="flex-basis:100%;margin:0">${escHtml(t('admin.ai.daily-limit-hint'))}</p>`;
+    const pauseCb = bar.querySelector('#admin-ai-pause');
+    pauseCb.addEventListener('change', async () => {
+        const on = pauseCb.checked;
+        // Asked first when pausing — it stops runs in progress. Resuming needs no question.
+        if (on && !(await confirmModal(t('admin.ai.pause-confirm-title'), {
+            message: t('admin.ai.pause-confirm'), confirmLabel: t('admin.ai.pause-confirm-btn'), dangerous: true,
+        }))) { pauseCb.checked = false; return; }
+        pauseCb.disabled = true;
+        const res = await api.call('admin_ai_pause', { paused: on ? '1' : '0' }, 'POST');
+        pauseCb.disabled = false;
+        if (!res.success) { pauseCb.checked = !on; showToast(res.message || t('admin.ai.pause-failed'), 'error'); return; }
+        aiPause = res.paused || null;
+        pauseCb.checked = !!aiPause;
+        bar.querySelector('.admin-ai-pause-row').classList.toggle('is-paused', !!aiPause);
+        showToast(t(aiPause ? 'admin.ai.paused-toast' : 'admin.ai.resumed-toast'), 'success');
+        document.dispatchEvent(new CustomEvent('wiki:ai-pause', { detail: { paused: aiPause } }));
+    });
+    bar.querySelector('#admin-ai-limit-save').addEventListener('click', async () => {
+        const v = Math.max(0, parseInt(bar.querySelector('#admin-ai-limit').value || '0', 10) || 0);
+        const res = await api.call('admin_ai_usage_settings', { limit: String(v) }, 'POST');
+        if (!res.success) { showToast(res.message || t('admin.ai.daily-limit-failed'), 'error'); return; }
+        aiLimit = { limit: res.limit, used_today: res.used_today };
+        showToast(res.limit ? t('admin.ai.daily-limit-saved', { limit: fmtTokens(res.limit) }) : t('admin.ai.daily-limit-off'), 'success');
+    });
+    return bar;
 };
 
 const loadAiUsers = async () => {
     const container = document.getElementById('admin-ai-list');
     if (container) container.innerHTML = `<p class="admin-loading">${t('admin.users.loading')}</p>`;
-    const result = await api.call('admin_get_ai_users');
+    const [result, lim, pause] = await Promise.all([api.call('admin_get_ai_users'), api.call('admin_ai_usage_settings'),
+        api.call('admin_ai_pause')]);
+    if (lim.success) aiLimit = { limit: lim.limit, used_today: lim.used_today };
+    if (pause.success) aiPause = pause.paused || null;
     if (result.success) {
         // By name, as people read a list: case- and accent-insensitive, numbers in order
         // ("Bot 2" before "Bot 10"). users.json keeps creation order.
         aiUsers = (result.data || []).slice().sort((a, b) =>
             String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base', numeric: true }));
         aiAvatarIds = result.avatars || [];
+        aiWikiTools = result.wiki_tools || [];
         renderAiUserList();
     } else {
         if (container) container.innerHTML = `<p class="admin-empty">${t('admin.users.failed')}</p>`;
@@ -1736,6 +1808,39 @@ const getLlmProviders = async () => {
     _llmProviders = (res.success && res.data && res.data.length) ? res.data
         : [{ id: 'openai', label: 'OpenAI / compatible', default_url: 'https://api.openai.com/v1/chat/completions' }];
     return _llmProviders;
+};
+
+// The AI user form's tabs, in order (admin.ai.tab-<key>). The last one shown is kept while
+// moving between AI users, so one setting can be compared across several; a new AI user
+// always starts on General.
+const AI_FORM_TABS = ['general', 'instructions', 'model', 'tools', 'limits'];
+let aiFormTab = 'general';
+
+/** Show one tab of the AI user form. */
+const showAiFormTab = (key) => {
+    if (!AI_FORM_TABS.includes(key)) key = 'general';
+    aiFormTab = key;
+    document.querySelectorAll('.admin-ai-form .ai-f-tab').forEach(b => {
+        const on = b.dataset.pane === key;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.admin-ai-form .ai-f-pane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== key));
+};
+
+/** Mark the tabs that need something (a dot and a tooltip): General without a name, Model
+ *  without an LLM provider — the two things Save refuses without. */
+const markAiFormTabs = () => {
+    const need = {
+        general: !document.getElementById('ai-f-name')?.value.trim(),
+        model:   !document.getElementById('ai-f-connection')?.value,
+    };
+    document.querySelectorAll('.admin-ai-form .ai-f-tab').forEach(b => {
+        const n = !!need[b.dataset.pane];
+        b.classList.toggle('needs-attention', n);
+        if (n) b.title = t('admin.ai.tab-needs'); else b.removeAttribute('title');
+    });
+    return need;
 };
 
 const openAiUserForm = async (u) => {
@@ -1754,7 +1859,16 @@ const openAiUserForm = async (u) => {
 
     container.innerHTML = `
         <div class="admin-ai-form">
-            <div style="display:flex;justify-content:flex-start;gap:0.4rem;margin-bottom:0.5rem">
+            <!-- Who this is, whether it is on, and Save: above the tabs, so they show on every tab. -->
+            <div class="ai-f-head">
+                <div class="ai-f-head-id">
+                    <span id="ai-f-head-name" class="ai-f-head-name"></span>
+                    <label class="admin-ai-switch-row">
+                        <input type="checkbox" id="ai-f-enabled" class="space-settings-switch" ${u?.disabled ? '' : 'checked'}>
+                        <span>${t('admin.ai.enabled')}</span>
+                    </label>
+                </div>
+                <div class="ai-f-head-btns">
                 ${!isNew ? `<button type="button" id="ai-f-agent-instructions-btn" class="btn btn-icon btn-secondary" title="${t('admin.ai.agent-instructions-btn')}">
                     <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M12 11V6"/><circle cx="12" cy="4" r="2"/><line x1="8" y1="16" x2="8.01" y2="16" stroke-width="3"/><line x1="16" y1="16" x2="16.01" y2="16" stroke-width="3"/></svg>
                 </button>` : ''}
@@ -1764,16 +1878,22 @@ const openAiUserForm = async (u) => {
                 <button type="button" id="ai-f-help-btn" class="btn btn-icon btn-secondary" title="${t('admin.ai.help-btn')}">
                     <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17" stroke-width="3"/></svg>
                 </button>
+                <button type="button" id="ai-f-cancel-btn" class="btn btn-sm btn-secondary">${t('btn.cancel')}</button>
+                ${!isNew ? `<button type="button" id="ai-f-clone-btn" class="btn btn-sm btn-secondary">${t('admin.ai.clone-btn')}</button>` : ''}
+                <button type="button" id="ai-f-save-btn" class="btn btn-sm btn-green">${t('admin.ai.save-btn')}</button>
+                </div>
             </div>
-            <div class="admin-ai-form-section">
+            <!-- The settings in five tabs. Every pane stays in the page (hidden, never removed),
+                 so Save reads every field whichever tab is showing. Its own class, not
+                 .admin-tab: the admin panel's tab code acts on every .admin-tab in the document. -->
+            <div class="admin-tab-bar ai-f-tabbar" role="tablist">
+                ${AI_FORM_TABS.map(k => `<button type="button" class="ai-f-tab" role="tab" data-pane="${k}">${t('admin.ai.tab-' + k)}</button>`).join('')}
+            </div>
+            <div class="ai-f-pane admin-ai-form-section" data-pane="general">
                 <div class="admin-ai-form-row">
                     <div class="form-group">
                         <label>${t('admin.ai.name')}</label>
                         <input type="text" id="ai-f-name" class="form-control" value="${escHtml(u?.name || '')}" placeholder="${t('admin.ai.name-ph')}">
-                        <label class="admin-ai-switch-row" style="margin-top:0.4rem">
-                            <input type="checkbox" id="ai-f-enabled" class="space-settings-switch" ${u?.disabled ? '' : 'checked'}>
-                            <span>${t('admin.ai.enabled')}</span>
-                        </label>
                     </div>
                     <div class="form-group">
                         <label>${t('admin.ai.role')}</label>
@@ -1793,8 +1913,26 @@ const openAiUserForm = async (u) => {
                     <p class="form-hint">${t('admin.ai.spaces-hint')}</p>
                 </div>
             </div>
-            <div class="admin-ai-form-section-header">${t('admin.ai.api-cfg')}</div>
-            <div class="admin-ai-form-section">
+            <div class="ai-f-pane admin-ai-form-section" data-pane="instructions">
+                <div class="form-group">
+                    <label>${t('admin.ai.prompt-page')}</label>
+                    <div style="display:flex;gap:0.5rem;align-items:center">
+                        <span id="ai-f-prompt-page-display" data-space="${escHtml(cfg.system_prompt_space || '')}" data-path="${escHtml(cfg.system_prompt_page || '')}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.85rem">${cfg.system_prompt_page ? escHtml((cfg.system_prompt_space ? cfg.system_prompt_space + ' / ' : '') + cfg.system_prompt_page.replace(/\.md$/i, '')) : t('admin.ai.prompt-page-none')}</span>
+                        <button type="button" id="ai-f-prompt-page-btn" class="btn btn-sm btn-secondary" style="flex-shrink:0">${t('admin.ai.prompt-page-choose')}</button>
+                        <button type="button" id="ai-f-prompt-page-clear" class="btn btn-sm btn-secondary" style="flex-shrink:0${cfg.system_prompt_page ? '' : ';display:none'}">${t('admin.ai.prompt-page-clear')}</button>
+                    </div>
+                    <p class="form-hint">${t('admin.ai.prompt-page-hint')}</p>
+                    <p id="ai-f-prompt-page-active" class="form-hint" style="${cfg.system_prompt_page ? '' : 'display:none;'}color:var(--accent-blue)">${cfg.system_prompt_page ? t('admin.ai.prompt-page-active') : ''}</p>
+                </div>
+                <div class="form-group">
+                    <div class="admin-ai-prompt-head">
+                        <label>${t('admin.ai.prompt')}</label>
+                        <button type="button" id="ai-f-prompt-gallery" class="btn btn-sm btn-secondary">${t('admin.ai.gallery-btn')}</button>
+                    </div>
+                    <textarea id="ai-f-prompt" class="form-control admin-ai-prompt" rows="10" placeholder="${t('admin.ai.prompt-ph')}">${escHtml(cfg.system_prompt || '')}</textarea>
+                </div>
+            </div>
+            <div class="ai-f-pane admin-ai-form-section" data-pane="model">
                 <div class="admin-ai-form-row">
                     <div class="form-group">
                         <label>${t('admin.ai.connection')}</label>
@@ -1812,22 +1950,6 @@ const openAiUserForm = async (u) => {
                 <div class="admin-ai-form-row" style="align-items:center;gap:0.75rem">
                     <button type="button" id="ai-f-test-btn" class="btn btn-secondary btn-sm">${t('admin.ai.test-btn')}</button>
                     <div id="ai-f-test-result"></div>
-                </div>
-                <div class="form-group">
-                    <label>${t('admin.ai.context')} — <span id="ai-f-context-display" class="admin-ai-temp-val">${cfg.context_messages ?? 10}</span></label>
-                    <input type="range" id="ai-f-context" class="admin-ai-temp-slider" value="${cfg.context_messages ?? 10}" min="0" max="20" step="1">
-                    <p class="form-hint">${t('admin.ai.context-hint')}</p>
-                </div>
-                <div class="admin-ai-form-row">
-                    <div class="form-group">
-                        <label>${t('admin.ai.tokens')}</label>
-                        <input type="number" id="ai-f-tokens" class="form-control" value="${cfg.max_tokens ?? 4096}" min="100" max="32000">
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label>${t('admin.ai.temp')} — <span id="ai-f-temperature-display" class="admin-ai-temp-val">${cfg.temperature ?? 0.7}</span></label>
-                    <input type="range" id="ai-f-temperature" class="admin-ai-temp-slider" value="${cfg.temperature ?? 0.7}" min="0" max="2" step="0.05">
-                    <p class="form-hint">${t('admin.ai.temp-hint')}</p>
                 </div>
                 <!-- The two axes side by side, because they are read together: one decides
                      how hard the model thinks, the other when its answer arrives. -->
@@ -1848,6 +1970,27 @@ const openAiUserForm = async (u) => {
                         <p class="form-hint">${t('admin.ai.background-hint')}</p>
                     </div>
                 </div>
+                <!-- Rarely changed: folded, with their values in the summary line. -->
+                <details class="ai-f-advanced">
+                    <summary>${t('admin.ai.advanced')} <span id="ai-f-advanced-sum" class="form-hint"></span></summary>
+                    <div class="form-group">
+                    <label>${t('admin.ai.temp')} — <span id="ai-f-temperature-display" class="admin-ai-temp-val">${cfg.temperature ?? 0.7}</span></label>
+                    <input type="range" id="ai-f-temperature" class="admin-ai-temp-slider" value="${cfg.temperature ?? 0.7}" min="0" max="2" step="0.05">
+                    <p class="form-hint">${t('admin.ai.temp-hint')}</p>
+                </div>
+                    <div class="form-group">
+                        <label>${t('admin.ai.tokens')}</label>
+                        <input type="number" id="ai-f-tokens" class="form-control" value="${cfg.max_tokens ?? 4096}" min="100" max="32000">
+                    </div>
+                    <div class="form-group">
+                    <label>${t('admin.ai.context')} — <span id="ai-f-context-display" class="admin-ai-temp-val">${cfg.context_messages ?? 10}</span></label>
+                    <input type="range" id="ai-f-context" class="admin-ai-temp-slider" value="${cfg.context_messages ?? 10}" min="0" max="20" step="1">
+                    <p class="form-hint">${t('admin.ai.context-hint')}</p>
+                </div>
+                </details>
+            </div>
+            <div class="ai-f-pane admin-ai-form-section" data-pane="tools">
+                ${aiToolsFieldHtml(cfg)}
                 <!-- Learning. Tri-state rather than a checkbox: the empty value follows
                      the wiki default, and an explicit Off stays off when that default is
                      switched on — a memory outlives the run that wrote it, so an AI
@@ -1868,50 +2011,58 @@ const openAiUserForm = async (u) => {
                     </select>
                     <p class="form-hint">${t('admin.ai.skills-hint')}</p>
                 </div>
+                <div id="ai-f-mcp-section"><p class="form-hint">${t('admin.ai.mcp-none')}</p></div>
             </div>
-            <div class="admin-ai-form-section-header">${t('admin.ai.behaviour')}</div>
-            <div class="admin-ai-form-section">
+            <div class="ai-f-pane admin-ai-form-section" data-pane="limits">
                 <div class="form-group">
-                    <label>${t('admin.ai.prompt-page')}</label>
-                    <div style="display:flex;gap:0.5rem;align-items:center">
-                        <span id="ai-f-prompt-page-display" data-space="${escHtml(cfg.system_prompt_space || '')}" data-path="${escHtml(cfg.system_prompt_page || '')}" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:0.85rem">${cfg.system_prompt_page ? escHtml((cfg.system_prompt_space ? cfg.system_prompt_space + ' / ' : '') + cfg.system_prompt_page.replace(/\.md$/i, '')) : t('admin.ai.prompt-page-none')}</span>
-                        <button type="button" id="ai-f-prompt-page-btn" class="btn btn-sm btn-secondary" style="flex-shrink:0">${t('admin.ai.prompt-page-choose')}</button>
-                        <button type="button" id="ai-f-prompt-page-clear" class="btn btn-sm btn-secondary" style="flex-shrink:0${cfg.system_prompt_page ? '' : ';display:none'}">${t('admin.ai.prompt-page-clear')}</button>
+                        <label>${t('admin.ai.daily-limit')}</label>
+                        <input type="number" id="ai-f-daily-limit" class="form-control" value="${cfg.daily_token_limit ?? 0}" min="0" step="1000">
+                        <p class="form-hint">${t('admin.ai.daily-limit-user-hint')}</p>
                     </div>
-                    <p class="form-hint">${t('admin.ai.prompt-page-hint')}</p>
-                    <p id="ai-f-prompt-page-active" class="form-hint" style="${cfg.system_prompt_page ? '' : 'display:none;'}color:var(--accent-blue)">${cfg.system_prompt_page ? t('admin.ai.prompt-page-active') : ''}</p>
-                </div>
-                <div class="form-group">
-                    <div class="admin-ai-prompt-head">
-                        <label>${t('admin.ai.prompt')}</label>
-                        <button type="button" id="ai-f-prompt-gallery" class="btn btn-sm btn-secondary">${t('admin.ai.gallery-btn')}</button>
-                    </div>
-                    <textarea id="ai-f-prompt" class="form-control admin-ai-prompt" rows="10" placeholder="${t('admin.ai.prompt-ph')}">${escHtml(cfg.system_prompt || '')}</textarea>
-                </div>
-            </div>
-            <div id="ai-f-mcp-section"></div>
-            ${!isNew ? `
-            <div class="admin-ai-form-section-header">${t('admin.ai.svc-token')}</div>
-            <div class="admin-ai-form-section">
+                ${!isNew ? `<p class="form-hint" id="ai-f-usage-today">${escHtml(t('admin.ai.usage-today-line', { used: fmtTokens(Number(u.usage_today || 0)) }))}</p>` : ''}
+                ${!isNew ? `
+                <div class="admin-ai-form-section-header">${t('admin.ai.svc-token')}</div>
                 <div class="admin-ai-token-row">
                     <code id="ai-f-token" class="admin-ai-token">${escHtml(u.token_hint || '—')}</code>
                     <button type="button" id="ai-f-regen-btn" class="btn btn-sm btn-secondary">${t('admin.ai.regen-btn')}</button>
                 </div>
-                <p class="admin-ai-token-hint">${t('admin.ai.token-hint')}</p>
-            </div>` : ''}
-            <div class="admin-ai-form-actions">
-                <button type="button" id="ai-f-cancel-btn" class="btn btn-secondary">${t('btn.cancel')}</button>
-                ${!isNew ? `<button type="button" id="ai-f-clone-btn" class="btn btn-secondary">${t('admin.ai.clone-btn')}</button>` : ''}
-                <button type="button" id="ai-f-save-btn" class="btn btn-green">${t('admin.ai.save-btn')}</button>
+                <p class="admin-ai-token-hint">${t('admin.ai.token-hint')}</p>` : `<p class="form-hint">${t('admin.ai.token-on-save')}</p>`}
             </div>
         </div>`;
 
+    // Tabs: the last one shown, except for a new AI user, which starts on General.
+    document.querySelectorAll('.admin-ai-form .ai-f-tab').forEach(b =>
+        b.addEventListener('click', () => showAiFormTab(b.dataset.pane)));
+    showAiFormTab(isNew ? 'general' : aiFormTab);
+    // The header names the AI user as it is typed.
+    const headName = () => {
+        const v = document.getElementById('ai-f-name')?.value.trim() || '';
+        const el = document.getElementById('ai-f-head-name');
+        el.textContent = v || t('admin.ai.new-name');
+        el.classList.toggle('is-placeholder', !v);
+    };
+    document.getElementById('ai-f-name').addEventListener('input', () => { headName(); markAiFormTabs(); });
+    document.getElementById('ai-f-connection')?.addEventListener('change', markAiFormTabs);
+    headName();
+    markAiFormTabs();
+    // Advanced, folded: its values in the summary line, so they can be read without opening it.
+    const advancedSum = () => {
+        document.getElementById('ai-f-advanced-sum').textContent = t('admin.ai.advanced-sum', {
+            temp: document.getElementById('ai-f-temperature-display').textContent,
+            tokens: document.getElementById('ai-f-tokens').value,
+            context: document.getElementById('ai-f-context').value,
+        });
+    };
     document.getElementById('ai-f-context').addEventListener('input', (e) => {
         document.getElementById('ai-f-context-display').textContent = e.target.value;
+        advancedSum();
     });
     document.getElementById('ai-f-temperature').addEventListener('input', (e) => {
         document.getElementById('ai-f-temperature-display').textContent = parseFloat(e.target.value).toFixed(2).replace(/\.?0+$/, '') || '0';
+        advancedSum();
     });
+    document.getElementById('ai-f-tokens').addEventListener('input', advancedSum);
+    advancedSum();
     wireSpacesField('ai-f');
 
     wireAvatarPicker('ai-f', icons.robot);
@@ -2011,6 +2162,16 @@ const openAiUserForm = async (u) => {
         });
     })();
 
+    document.getElementById('ai-f-role')?.addEventListener('change', syncAiToolsRole);
+    // Select all / Select none, per group: ticks or unticks that group's enabled boxes.
+    document.getElementById('ai-f-tools')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.ai-f-tools-bulk');
+        if (!btn || btn.disabled) return;
+        btn.closest('.ai-f-tool-group').querySelectorAll('.ai-f-tool-cb:not(:disabled)')
+            .forEach(cb => { cb.checked = btn.dataset.on === '1'; });
+    });
+    syncAiToolsRole();
+
     document.getElementById('ai-f-cancel-btn').addEventListener('click', () => renderAiUserList());
 
     document.getElementById('ai-f-save-btn').addEventListener('click', () => saveAiUser(u?.uid ?? null));
@@ -2045,6 +2206,44 @@ const openAiUserForm = async (u) => {
 const openPromptPagePicker = (initSpace, initPath, onSelect) =>
     openPagePicker({ space: initSpace, path: initPath, mode: 'file', onSelect });
 
+// ── Which wiki tools the AI user may use (US-0025) ─────────────────────────────────
+// No `tools` on the record = every tool, so a new AI user and every existing one start
+// with all ticked. Reading and writing in two groups; for a reader the writing group is
+// disabled, because the role is the ceiling whatever is ticked.
+const aiToolsFieldHtml = (cfg) => {
+    if (!aiWikiTools.length) return '';
+    const ticked = Array.isArray(cfg.tools) ? new Set(cfg.tools) : null;
+    const row = (tool) => `<label class="ai-f-tool-row">
+            <input type="checkbox" class="ai-f-tool-cb${tool.write ? ' ai-f-tool-write' : ''}" value="${escHtml(tool.name)}"${!ticked || ticked.has(tool.name) ? ' checked' : ''}>
+            <code>${escHtml(tool.name)}</code>
+            <span class="ai-f-tool-desc">${escHtml(t('admin.ai.tool.' + tool.name))}</span>
+        </label>`;
+    const group = (write) => `<div class="ai-f-tool-group" data-write="${write ? 1 : 0}">
+            <div class="ai-f-tool-group-head">
+                <span class="ai-f-tool-group-title">${escHtml(t(write ? 'admin.ai.tools-write' : 'admin.ai.tools-read'))}</span>
+                <button type="button" class="ai-f-tools-bulk" data-on="1">${escHtml(t('admin.ai.tools-all'))}</button>
+                <button type="button" class="ai-f-tools-bulk" data-on="0">${escHtml(t('admin.ai.tools-none'))}</button>
+            </div>
+            ${write ? `<p class="form-hint ai-f-tools-reader-note" hidden>${escHtml(t('admin.ai.tools-reader-note'))}</p>` : ''}
+            ${aiWikiTools.filter(x => !!x.write === write).map(row).join('')}
+        </div>`;
+    return `<div class="form-group" id="ai-f-tools">
+            <label>${t('admin.ai.tools-section')}</label>
+            <p class="form-hint">${t('admin.ai.tools-hint')}</p>
+            <div class="ai-f-tool-groups">${group(false)}${group(true)}</div>
+        </div>`;
+};
+
+/** Disable the writing group while the role is Reader. Called on load and on role change. */
+const syncAiToolsRole = () => {
+    const reader = document.getElementById('ai-f-role')?.value === 'reader';
+    document.querySelectorAll('.ai-f-tool-write').forEach(cb => { cb.disabled = reader; });
+    document.querySelectorAll('.ai-f-tool-group[data-write="1"] .ai-f-tools-bulk').forEach(b => { b.disabled = reader; });
+    document.querySelector('.ai-f-tool-group[data-write="1"]')?.classList.toggle('is-disabled', reader);
+    const note = document.querySelector('.ai-f-tools-reader-note');
+    if (note) note.hidden = !reader;
+};
+
 const saveAiUser = async (uid) => {
     const name     = document.getElementById('ai-f-name')?.value.trim() || '';
     const role     = document.getElementById('ai-f-role')?.value || 'editor';
@@ -2058,12 +2257,18 @@ const saveAiUser = async (uid) => {
     const context_messages = parseInt(document.getElementById('ai-f-context')?.value || '10', 10);
     const temperature      = parseFloat(document.getElementById('ai-f-temperature')?.value || '0.7');
     const max_tokens       = parseInt(document.getElementById('ai-f-tokens')?.value || '4096', 10);
+    const daily_token_limit = Math.max(0, parseInt(document.getElementById('ai-f-daily-limit')?.value || '0', 10) || 0);
     const always_background = !!document.getElementById('ai-f-background')?.checked;
     const enabledBox        = document.getElementById('ai-f-enabled');
     const reasoning_effort  = document.getElementById('ai-f-effort')?.value || '';
     const memory            = document.getElementById('ai-f-memory')?.value || '';
     const skills            = document.getElementById('ai-f-skills')?.value || '';
     const mcp_server_ids   = [...document.querySelectorAll('.ai-f-mcp-cb:checked')].map(cb => cb.value);
+    // Ticked, whether or not disabled: a reader's writing ticks are kept for if it becomes
+    // an editor; the server never offers them to a reader. Not sent when the form drew no
+    // list, so the stored choice is kept.
+    const toolBoxes = [...document.querySelectorAll('.ai-f-tool-cb')];
+    const tools = toolBoxes.length ? toolBoxes.filter(cb => cb.checked).map(cb => cb.value) : undefined;
     const mcp_instructions = {};
     document.querySelectorAll('.ai-f-mcp-instr').forEach(ta => {
         const v = ta.value.trim();
@@ -2071,8 +2276,11 @@ const saveAiUser = async (uid) => {
     });
     const spaces = readSpacesField('ai-f');
 
-    if (!name)          { showToast(t('admin.ai.name-req'), 'error'); return; }
-    if (!connection_id) { showToast(t('admin.ai.connection-req'), 'error'); return; }
+    // Refused before sending: the tab holding the missing field is shown and marked, or the
+    // message would name a field the person cannot see.
+    markAiFormTabs();
+    if (!name)          { showAiFormTab('general'); document.getElementById('ai-f-name')?.focus(); showToast(t('admin.ai.name-req'), 'error'); return; }
+    if (!connection_id) { showAiFormTab('model'); showToast(t('admin.ai.connection-req'), 'error'); return; }
 
     const saveBtn = document.getElementById('ai-f-save-btn');
     saveBtn.disabled = true;
@@ -2084,7 +2292,7 @@ const saveAiUser = async (uid) => {
         // Only when the form drew the switch, so the server keeps what it has otherwise.
         ...(enabledBox ? { disabled: enabledBox.checked ? '0' : '1' } : {}),
         spaces: JSON.stringify(spaces),
-        ai_config: JSON.stringify({ connection_id, avatar, model, system_prompt, system_prompt_space, system_prompt_page, context_messages, temperature, max_tokens, always_background, reasoning_effort, memory, skills, mcp_server_ids, mcp_instructions }),
+        ai_config: JSON.stringify({ connection_id, avatar, model, system_prompt, system_prompt_space, system_prompt_page, context_messages, temperature, max_tokens, daily_token_limit, always_background, reasoning_effort, memory, skills, mcp_server_ids, mcp_instructions, tools }),
     }, 'POST');
 
     saveBtn.disabled = false;
@@ -2479,6 +2687,7 @@ const renderAgentJobList = () => {
     const table = document.createElement('table');
     table.className = 'admin-table';
     table.innerHTML = `<thead><tr>
+        <th></th>
         <th>${t('admin.jobs.col-name')}</th>
         <th>${t('admin.jobs.col-ai-user')}</th>
         <th>${t('admin.jobs.col-space')}</th>
@@ -2497,18 +2706,37 @@ const renderAgentJobList = () => {
         const statusBadge = job.last_status
             ? `<span class="admin-job-status admin-job-status-${job.last_status === 'ok' ? 'ok' : 'err'}">${job.last_status}</span>`
             : '';
-        const enabledBadge = job.enabled
-            ? `<span class="admin-ai-badge" style="background:#48bb78">${t('admin.jobs.enabled-badge')}</span>`
-            : `<span class="admin-ai-badge" style="background:#a0aec0">${t('admin.jobs.disabled-badge')}</span>`;
-
+        // On/off from the row, as AI users and workflows are switched. Switching back on
+        // starts counting from now (the server resets `since`), so it never catches up.
+        if (!job.enabled) tr.className = 'ai-row-off';
         tr.innerHTML = `
-            <td class="admin-td-name">${escHtml(job.name)} ${enabledBadge}</td>
+            <td><label class="toggle-switch" title="${escHtml(t('admin.jobs.toggle-title'))}">
+                <input type="checkbox" class="job-toggle" ${job.enabled ? 'checked' : ''}>
+                <span class="toggle-switch-track"></span><span class="toggle-switch-thumb"></span></label></td>
+            <td class="admin-td-name">${escHtml(job.name)}</td>
             <td>${escHtml(aiName)}</td>
             <td><span class="admin-log-source">${escHtml(job.space || '—')}</span></td>
             <td style="font-size:0.82rem">${escHtml(formatSchedule(job.schedule))}</td>
-            <td style="font-size:0.82rem">${nextRun}</td>
+            <td style="font-size:0.82rem" class="job-next-run">${nextRun}</td>
             <td>${lastRun} ${statusBadge}</td>
             <td style="white-space:nowrap;display:flex;gap:4px;align-items:center"></td>`;
+
+        tr.querySelector('.job-toggle').addEventListener('change', async (e) => {
+            const on = e.target.checked;
+            e.target.disabled = true;
+            const res = await api.call('admin_toggle_agent_job', { id: job.id, enabled: on ? '1' : '0' }, 'POST');
+            e.target.disabled = false;
+            if (!res.success) {
+                e.target.checked = !on;
+                showToast(res.message || t('admin.jobs.toggle-failed'), 'error');
+                return;
+            }
+            job.enabled = on;
+            job.next_run = res.next_run;
+            tr.classList.toggle('ai-row-off', !on);
+            tr.querySelector('.job-next-run').textContent = job.next_run ? serverTimeString(job.next_run) : '—';
+            showToast(t(on ? 'admin.jobs.switched-on' : 'admin.jobs.switched-off', { name: job.name }), 'success');
+        });
 
         const tdActions = tr.querySelector('td:last-child');
 

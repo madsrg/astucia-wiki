@@ -97,8 +97,8 @@ const run = async () => {
   let job = (await server())[0] || {};
   out += ' stored=' + JSON.stringify(job.schedule);
   const row = $('#admin-jobs-list tbody tr');
-  out += ' summary=' + (row ? row.children[3].textContent : '?');
-  out += ' nextcol=' + (row && row.children[4].textContent.trim() !== '—' ? 'set' : 'empty');
+  out += ' summary=' + (row ? row.children[4].textContent : '?');
+  out += ' nextcol=' + (row && row.children[5].textContent.trim() !== '—' ? 'set' : 'empty');
 
   // Edit: reopens on cron, switch to the second Tuesday of every 2nd month.
   click($$('#admin-jobs-list button').find(b => b.classList.contains('btn-secondary'))); await sleep(500);
@@ -113,7 +113,18 @@ const run = async () => {
   job = (await server())[0] || {};
   out += ' stored2=' + JSON.stringify(job.schedule);
   const row2 = $('#admin-jobs-list tbody tr');
-  out += ' summary2=' + (row2 ? row2.children[3].textContent : '?');
+  out += ' summary2=' + (row2 ? row2.children[4].textContent : '?');
+
+  // The switch in the row: off reaches the server, the row dims and loses its next run;
+  // on again restores both, without opening the form.
+  const sw = row2.querySelector('.job-toggle');
+  out += ' switch=' + (sw ? (sw.checked ? 'on' : 'off') : 'missing');
+  click(sw);                                                  await sleep(1000);
+  job = (await server())[0] || {};
+  out += ' off=' + job.enabled + '/' + row2.classList.contains('ai-row-off') + '/' + row2.children[5].textContent.trim();
+  click(sw);                                                  await sleep(1000);
+  job = (await server())[0] || {};
+  out += ' on=' + job.enabled + '/' + row2.classList.contains('ai-row-off') + '/' + (row2.children[5].textContent.trim() !== '—' ? 'next' : 'none');
 
   // One-off jobs have their own tab: not in the scheduled jobs' list any more, which keeps
   // the runner's status, since both wait on it.
@@ -174,6 +185,11 @@ assert_contains "  …with a next run"               'nextcol=set'          "$PR
 assert_contains "edit reopens on it"               'reopened=cron/0 9 * * 1-5' "$PROBE"
 assert_contains "the nth-weekday rule is stored"   'stored2={"type":"monthly","interval":2,"time":"09:30","nth":2,"weekday":2}' "$PROBE"
 assert_contains "  …and summarised"                'summary2=The second Tue every 2 months at 09:30' "$PROBE"
+
+section 'switching a job on and off from the list'
+assert_contains "each row has a switch, on"        'switch=on'            "$PROBE"
+assert_contains "off: stored, dimmed, no next run" 'off=false/true/—'     "$PROBE"
+assert_contains "on again: stored, a next run"     'on=true/false/next'   "$PROBE"
 
 section 'one-off jobs have their own tab'
 assert_contains "it sits after the scheduled jobs" 'tabs=ai,llm,jobs,oneoff,mcp,skills' "$PROBE"

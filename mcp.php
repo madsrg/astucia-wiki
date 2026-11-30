@@ -133,9 +133,10 @@ switch ($method) {
             'inputSchema' => $t['params'],
             // Same gate as the chat and job paths: a memory tool is only listed where
             // the space keeps memories and this token's AI user learns.
-        ], wiki_tool_definitions(wiki_ai_memory_enabled($ai_auth_user['ai_config'] ?? [])
+            // And only the tools ticked for this AI user (US-0025); an API account gets all.
+        ], wiki_ai_offered_tools(wiki_tool_definitions(wiki_ai_memory_enabled($ai_auth_user['ai_config'] ?? [])
                                  && wiki_space_dir_memory($space_dir),
-                                 wiki_skills_active($space_dir, $ai_auth_user['ai_config'] ?? [])));
+                                 wiki_skills_active($space_dir, $ai_auth_user['ai_config'] ?? [])), $ai_auth_user));
         echo json_encode(['jsonrpc' => '2.0', 'id' => $id, 'result' => ['tools' => $tools]]);
         break;
 

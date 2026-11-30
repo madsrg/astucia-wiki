@@ -44,6 +44,7 @@ import { init as initAttention } from './modules/attention/index.js';
 import { init as initJobWatch } from './modules/job_watch/index.js';
 import { init as initGenerators } from './modules/generators/index.js';
 import { init as initWorkflowWatch } from './modules/workflow_watch/index.js';
+import { init as initAiPause } from './modules/ai_pause/index.js';
 import { init as initSession } from './modules/session/index.js';
 import { init as initGit, checkSpaceGit } from './modules/git/index.js';
 import { init as initNav, removeStaleRecentEntry } from './modules/nav/index.js';
@@ -202,6 +203,7 @@ const init = async () => {
     initJobWatch();
     initGenerators();
     initWorkflowWatch();
+    initAiPause();
     initSession();
     initToc();
     initPageChat();

@@ -105,6 +105,15 @@ function wiki_ai_handoff_prepare(string $chat_file, int $reply_id, array $from_a
             wiki_chat_write($chat_file, $data);
             return null;
         }
+        // Over a daily token limit: a hand-off is a new run, so it is stopped like a mention.
+        if ($limit = wiki_ai_limit_block($target)) {
+            $data['messages'][] = ['id' => $next_id, 'uid' => (int)($target['uid'] ?? 0), 'name' => (string)$target['name'],
+                'timestamp' => date('c'), 'text' => wiki_ai_limit_text($target, $limit),
+                'notice' => 'ai_limit', 'notice_scope' => $limit['scope']];
+            $data['nextMessageId'] = $next_id + 1;
+            wiki_chat_write($chat_file, $data);
+            return null;
+        }
         $from = ['uid' => $from_uid, 'name' => (string)($from_ai['name'] ?? 'AI')];
         $data['messages'][] = [
             'id' => $next_id, 'uid' => (int)($target['uid'] ?? 0), 'name' => (string)$target['name'],

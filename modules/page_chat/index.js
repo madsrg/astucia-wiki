@@ -28,6 +28,7 @@ const CHAT_COMMANDS = [
     { name: 'skill',     description: t('chat.cmd.skill') },
     { name: 'aiUsers',   description: t('chat.cmd.ai-users') },
     { name: 'jobs',      description: t('chat.cmd.jobs') },
+    { name: 'aiTokenUsage', description: t('chat.cmd.ai-token-usage'), editorOnly: true },
     { name: 'debug',     description: t('chat.cmd.debug'), editorOnly: true },
 ];
 
@@ -143,9 +144,13 @@ const buildRow = (msg, grouped) => {
 
     // The wiki's reply when a switched-off AI user is mentioned: worded here, in the
     // reader's language, rather than taken from the stored English text.
-    if (msg.notice === 'ai_disabled') {
+    if (msg.notice === 'ai_disabled' || msg.notice === 'ai_limit') {
         bubble.classList.add('chat-bubble-notice');
-        bubble.textContent = t('chat.ai-disabled-reply', { name: msg.name });
+        // ai_limit: a daily token limit stopped the run before it started (ai_usage.php),
+        // or — scope `paused` — an administrator has paused all AI users.
+        const limitKey = { user: 'chat.ai-limit-user-reply', paused: 'chat.ai-paused-reply' }[msg.notice_scope] || 'chat.ai-limit-wiki-reply';
+        bubble.textContent = msg.notice === 'ai_disabled' ? t('chat.ai-disabled-reply', { name: msg.name })
+            : t(limitKey, { name: msg.name });
         col.appendChild(bubble);
         row.appendChild(col);
         return row;
@@ -323,7 +328,7 @@ const autoResize = el => {
     el.style.height = Math.min(el.scrollHeight, 100) + 'px';
 };
 
-const doSend = async () => {
+const doSendNow = async () => {
     const textarea = document.getElementById('pc-input');
     const sendBtn  = document.getElementById('pc-send-btn');
     if (!textarea || !sendBtn || !_pcPath) return;
@@ -399,6 +404,13 @@ const doSend = async () => {
             textarea.value = ''; autoResize(textarea);
             const { showJobsOverview } = await import('../core/jobs_overview.js');
             await showJobsOverview();
+            textarea.focus();
+            return;
+        }
+        if (cmd === '/aitokenusage') {
+            textarea.value = ''; autoResize(textarea);
+            const { showAiUsageOverview } = await import('../core/ai_usage_overview.js');
+            await showAiUsageOverview();
             textarea.focus();
             return;
         }
@@ -478,6 +490,22 @@ const doSend = async () => {
     } else {
         closeAiModal();
         showToast(res.message || t('page-chat.send-failed'), 'error');
+    }
+};
+
+// One send at a time — a second Send or Enter while the first is still on its way posted the
+// message twice, each copy starting its own AI run (see sendMessage in modules/chat).
+let _pcSending = false;
+const doSend = async () => {
+    if (_pcSending) return;
+    _pcSending = true;
+    const btn = document.getElementById('pc-send-btn');
+    if (btn) btn.disabled = true;
+    try { await doSendNow(); }
+    finally {
+        _pcSending = false;
+        const b = document.getElementById('pc-send-btn');
+        if (b) b.disabled = false;
     }
 };
 
@@ -736,6 +764,25 @@ export const retargetPanel = (oldPagePath, newPagePath) => {
     startPoll(newChat, _lastMtime);
 };
 
+/**
+ * Delete the open page chat, from the panel's own header. The page stays. Through the
+ * ordinary `delete` action, so the thread leaves the index, the search index and git as
+ * any page does — and the tree refresh after it un-fills the page's chat button
+ * (file_tree's syncPageChatButton). Readers and frozen Spaces never see the button
+ * (the read-only list in styles.css); the server refuses them anyway.
+ */
+const _deletePageChat = async () => {
+    const chatPath = _pcPath;
+    if (!chatPath) return;
+    if (!await confirmModal(t('page-chat.delete-confirm'), { confirmLabel: t('btn.delete'), dangerous: true })) return;
+    // Stop polling first: the next poll would otherwise ask for a thread that is gone.
+    closePanel();
+    const res = await api.call('delete', { path: chatPath }, 'POST');
+    if (!res.success) { showToast(res.message || t('page-chat.delete-failed'), 'error'); return; }
+    await refreshFileTree();
+    showToast(t('page-chat.deleted'), 'success');
+};
+
 export const closePanel = () => {
     stopPoll();
     closeAiModal();
@@ -989,6 +1036,7 @@ export const init = () => {
     });
     document.getElementById('pc-close-btn')?.addEventListener('click', closePanel);
     document.getElementById('pc-expand-btn')?.addEventListener('click', _openAsPage);
+    document.getElementById('pc-delete-btn')?.addEventListener('click', _deletePageChat);
     document.getElementById('chat-dock-btn')?.addEventListener('click', _showBesidePage);
 
     document.getElementById('page-chat-btn')?.addEventListener('click', () => {

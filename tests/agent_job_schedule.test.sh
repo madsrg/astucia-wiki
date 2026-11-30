@@ -112,6 +112,30 @@ assert_eq       "  …and nothing was written" "1" "$(python3 -c "import json;pr
 r=$(get_as "$JAR" 'api.php?action=admin_get_agent_jobs')
 assert_contains "the list carries the next run" '"next_run":"20' "$r"
 
+section 'switching a job on and off'
+JID=$(python3 -c "import json;print(json.load(open('$WIKI_SYS/agent_jobs.json'))['jobs'][0]['id'])")
+python3 - "$WIKI_SYS/agent_jobs.json" <<'PY'
+import json,sys
+p=sys.argv[1]; d=json.load(open(p)); d['jobs'][0]['since']='2001-01-01T00:00:00+00:00'; json.dump(d,open(p,'w'))
+PY
+toggle() { post_as "${2:-$JAR}" 'api.php?action=admin_toggle_agent_job' "id=$JID&enabled=$1"; }
+r=$(toggle 0 "$EJAR")
+assert_not_contains "an editor cannot switch a job"  '"success":true' "$r"
+assert_eq       "  …and it stays on"                 '[true]' "$(jobs enabled)"
+r=$(toggle 0)
+assert_contains "an admin switches it off"           '"enabled":false' "$r"
+assert_contains "  …with no next run"                '"next_run":null' "$r"
+assert_eq       "  …stored"                          '[false]' "$(jobs enabled)"
+assert_eq       "  …without touching since"          '["2001-01-01T00:00:00+00:00"]' "$(jobs since)"
+r=$(toggle 1)
+assert_contains "on again"                           '"enabled":true' "$r"
+assert_contains "  …with a next run"                 '"next_run":"20' "$r"
+assert_not_contains "  …counting from now, not catching up" '2001-01-01' "$(jobs since)"
+r=$(toggle 1)
+assert_contains "on when on changes nothing"         '"enabled":true' "$r"
+r=$(post_as "$JAR" 'api.php?action=admin_toggle_agent_job' 'id=nope&enabled=0')
+assert_contains "an unknown job is refused"          'Job not found' "$r"
+
 section 'the runner'
 printf '%s' '{"jobs":[
   {"id":"a","name":"DueJob","enabled":true,"ai_user_uid":999,"space":"Main","prompt":"x","schedule":{"type":"minutes","interval":5}},

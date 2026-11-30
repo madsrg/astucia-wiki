@@ -16,6 +16,7 @@ require_once __DIR__ . '/space_settings.php';
 require_once __DIR__ . '/taxonomy.php';   // wiki_space_rules_prompt() describes it
 require_once __DIR__ . '/wiki_ai_tools.php';
 require_once __DIR__ . '/llm_trace.php';
+require_once __DIR__ . '/ai_usage.php';   // token usage + daily limits
 
 
 // Build the auth header line for an outbound MCP request from a server's
@@ -1278,6 +1279,7 @@ function _ai_quick_reply(array $ai_user, string $system, string $user_msg, int $
     if (!empty($config['connection_missing'])) return ['ok' => false, 'error' => 'The LLM provider this AI user names no longer exists.'];
     if (!$api_key) return ['ok' => false, 'error' => 'The AI user has no API key configured.'];
     if (!$api_url) return ['ok' => false, 'error' => 'The AI user has no API URL configured.'];
+    if ($_limit = wiki_ai_limit_block($ai_user)) return ['ok' => false, 'error' => wiki_ai_limit_text($ai_user, $_limit), 'limited' => $_limit];
 
     $headers = $family === 'anthropic'
         ? ['Content-Type: application/json', 'x-api-key: ' . $api_key, 'anthropic-version: 2023-06-01']
@@ -1313,6 +1315,10 @@ function _ai_quick_reply(array $ai_user, string $system, string $user_msg, int $
         $raw = curl_exec($ch); $curl_err = curl_error($ch); $http = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         if (!$raw) return ['ok' => false, 'error' => ($curl_err ?: 'No response from the API.') . ($http ? " (HTTP {$http})" : '')];
         $data = json_decode($raw, true);
+        if ($data) {
+            $_u = ai_usage_tokens($data);
+            if ($_u['in'] || $_u['out']) wiki_ai_usage_add((int)($ai_user['uid'] ?? 0), $_u['in'], $_u['out']);
+        }
         if (!$data) return ['ok' => false, 'error' => 'The API returned an unreadable response' . ($http ? " (HTTP {$http})" : '') . '.' . _ai_raw_debug($raw, $http)];
         if (isset($data['error'])) {
             $emsg = $data['error']['message'] ?? 'API returned an error.';
@@ -1381,6 +1387,12 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
     if ($is_thinking) $max_tokens = max($max_tokens, 16000);
     $call_timeout  = wiki_ai_call_timeout($max_tokens, $is_thinking);
 
+    // A daily token limit stops a run from *starting* (ai_usage.php). The start routes ask
+    // first and say so in their own way; this catches what they cannot — a job queued
+    // before the limit was reached, the admin's test run, a workflow action.
+    if ($_limit = wiki_ai_limit_block($ai_user)) {
+        return ['reply' => null, 'error' => wiki_ai_limit_text($ai_user, $_limit), 'limited' => $_limit];
+    }
     if (!empty($config['connection_missing'])) return ['reply' => null, 'error' => 'The LLM provider this AI user names no longer exists.'];
     if (!$api_key)              return ['reply' => null, 'error' => 'AI user has no api_key configured.'];
     if (!$api_url)              return ['reply' => null, 'error' => 'AI user has no api_url configured.'];
@@ -1472,9 +1484,10 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
     // wiki_list_pages returned bare paths where everywhere else returned objects — a
     // difference nobody could see from the outside until a job was asked to do one of
     // those things and simply could not.
-    $tools_def = wiki_tool_definitions(
+    // Only the tools ticked for this AI user, within its role (US-0025).
+    $tools_def = wiki_ai_offered_tools(wiki_tool_definitions(
         wiki_ai_memory_enabled($config) && wiki_space_dir_memory($space_dir),
-        wiki_skills_active($space_dir, $config));
+        wiki_skills_active($space_dir, $config)), $ai_user);
 
     $mcp_server_ids    = $config['mcp_server_ids']   ?? [];
     $mcp_instructions  = $config['mcp_instructions'] ?? [];
@@ -1629,6 +1642,10 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
         // Final pass: forbid tools so the model must produce a text reply.
         if ($force_final) $payload['tool_choice'] = $family === 'anthropic' ? ['type' => 'none'] : 'none';
 
+        // "Pause all AI users" stops a run in progress at its next model call (US-0027),
+        // unlike a daily limit. `stopped` tells the runner it had started — a job stopped
+        // part-way is failed, not queued again, since it may already have written.
+        if (wiki_ai_paused()) { $api_error = wiki_ai_paused_stop_text(); $paused_stop = true; break; }
         $api_call_count++;
         $status_calls = $api_call_count;
         $write_status('calling_api', ['iteration' => $iter + 1]);
@@ -1671,7 +1688,10 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
         // One capture point for all three wire families, before the family-specific
         // branches — every successful pass adds a row to the run log's usage table.
         $_u = ai_usage_tokens($data);
-        if ($_u['in'] || $_u['out']) $debug_usage[] = $_u;
+        if ($_u['in'] || $_u['out']) {
+            $debug_usage[] = $_u;
+            wiki_ai_usage_add((int)($ai_user['uid'] ?? 0), $_u['in'], $_u['out']);   // the daily count
+        }
 
         // Detect error responses
         if (isset($data['error'])) {
@@ -1848,7 +1868,8 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
                                            : '(AI user setting)');
 
     if ($api_error) {
-        return ['reply' => null, 'error' => $api_error, 'debug' => $debug_text];
+        return ['reply' => null, 'error' => $api_error, 'debug' => $debug_text]
+            + (!empty($paused_stop) ? ['limited' => ['scope' => 'paused', 'stopped' => true]] : []);
     }
     if (!$reply) {
         if ($iter >= $max_iters) {

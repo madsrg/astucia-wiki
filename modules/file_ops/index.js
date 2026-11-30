@@ -5,7 +5,7 @@ import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { showToast, promptModal, confirmModal } from '../core/utils.js';
 import { icons } from '../core/icons.js';
-import { refreshFileTree, revealAndSelectFile, findItemsByPath, showFolderPlaceholder, syncFolderPane } from '../file_tree/index.js';
+import { refreshFileTree, revealAndSelectFile, findItemsByPath, showFolderPlaceholder, syncFolderPane, treeEntry } from '../file_tree/index.js';
 import { loadPage, showBlankPage, updateFrontmatterBadge, rebaselineFileWatch, setPageTitle } from '../page_view/index.js';
 import { retarget as retargetTab, forget as forgetTab } from '../tabs/index.js';
 import { offerRetarget } from '../wikilinks/index.js';
@@ -67,7 +67,10 @@ export const handleRename = async () => {
 export const handleDelete = async () => {
     if (!state.currentPagePath) return;
     const displayName = stripExt(state.currentPagePath);
-    if (!await confirmModal(t('fileops.delete-confirm', { name: displayName }), { confirmLabel: t('btn.delete'), dangerous: true, icon: icons.trash })) return;
+    // A page's chat is deleted with it (api.php `delete`), so the question says so.
+    const chat = /\.md$/i.test(state.currentPagePath) ? state.currentPagePath.replace(/\.md$/i, '.chat') : null;
+    const withChat = !!(chat && treeEntry(chat));
+    if (!await confirmModal(t(withChat ? 'fileops.delete-confirm-chat' : 'fileops.delete-confirm', { name: displayName }), { confirmLabel: t('btn.delete'), dangerous: true, icon: icons.trash })) return;
 
     const deletedPath = state.currentPagePath;
     api.call('delete', { path: deletedPath }, 'POST').then(async res => {

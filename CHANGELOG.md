@@ -6,6 +6,80 @@ Versions follow [CalVer](https://calver.org/) — `YYYY.M.MICRO`.
 
 ## [Unreleased]
 
+## [2026.11.6] — 2026-11-30
+
+### Added
+- **Choose which wiki tools each AI user may use.** The Tools tab of an AI user's settings
+  lists the wiki's tools in two groups, reading and writing, each with a tick box and a short
+  description. The AI user is only told about the tools that are ticked, and a call to any
+  other is refused, whether it comes from a chat, `/aiJob`, a scheduled job, a hand-off, a
+  workflow or an outside agent on MCP. The refusal names the tool and is recorded in the
+  audit log. A reader cannot be given a writing tool: that group is greyed out while the role
+  is Reader. Every tool is ticked for existing AI users and new ones, so nothing changes
+  until you untick something. The memory tools (`wiki_remember`, `wiki_recall`,
+  `wiki_forget`) are in the list too, and still need memory to be on. Tools from MCP servers
+  are still chosen per server, as before. Clone copies the choice.
+- **Pause all AI users.** One switch in Admin → AI Users stops every AI run at once: chat
+  mentions, hand-offs, `/aiJob`, scheduled jobs, workflow AI actions, Explain, and outside
+  agents using an AI user's token on the API or MCP. It asks before pausing. A run already in
+  progress stops at its next step and says so in its reply; anything it saved before that is
+  kept. Queued `/aiJob` and background jobs wait in the queue and run once AI is resumed.
+  Scheduled jobs whose time passed during the pause wait for their next time rather than
+  catching up. Each AI user's own on/off switch is left as it was. While AI is paused, every
+  administrator sees a banner at the top of the wiki saying who paused it and since when,
+  with a Resume button. Pausing and resuming are recorded in the audit log. API accounts are
+  not AI users and keep working.
+- **Daily token limits for AI users.** Admin → AI Users has a daily limit for all AI users
+  together, and each AI user's form has one of its own. Both count input and output tokens,
+  from midnight server time, and are off until set. A limit stops a run from starting, never one
+  that has started. A chat mention or a hand-off over the limit gets a notice in the thread
+  saying which limit was reached; `/aiJob` is refused with the reason; a scheduled job waits
+  for the next day; a workflow's AI action is skipped rather than failed. The administrator is
+  emailed the first time a limit is reached each day. The AI Users list shows each AI user's
+  usage today.
+- **Switch scheduled jobs on and off from the list.** Admin → AI → Scheduled Jobs has a switch
+  at the start of each row, as AI users and workflows do. The row is dimmed and its next run is
+  cleared while it is off. Switched back on, a job waits for its next run rather than catching
+  up on the ones it missed. The Enabled/Disabled badge is gone, since the switch shows the same.
+- **Track changes on a list.** A new switch in List properties, off by default. When it is
+  on, each item records who created it and who last changed it, and when. That includes
+  changes an AI user makes with the list tools. The item view shows this at the bottom, and
+  CSV and XML exports include it. The server records it, so it cannot be set by hand, and a
+  comment alone doesn't count as a change. Turning the switch off hides the record without
+  deleting it. Views can show Created, Created by, Modified and Modified by as columns (pick them in
+  View settings), and you can sort and filter on them. The `{list:ID}` embed shows them too.
+  Page generator templates get `{{_created}}`, `{{_createdBy}}`, `{{_updated}}` and
+  `{{_updatedBy}}`, and a new template made from such a list includes a "Last changed" line.
+- **`/aiTokenUsage`.** In any chat, editors and administrators get a table of the last seven
+  days: tokens per AI user, today last, the totals, and the limits beside them.
+
+### Changed
+- **The AI user form has tabs.** General, Instructions, Model, Tools, and Limits & access
+  replace one long page. The name, the on/off switch and Save stay at the top on every tab.
+  Temperature, max tokens and context are folded under Advanced on the Model tab, with their
+  values shown beside it. A tab missing something Save needs, a name or an LLM provider, is
+  marked with a dot. The form reopens on the tab you last used.
+- **A page's chat is a badge on the page, not a file of its own.** The sidebar tree, the
+  collapsed sidebar's folder panes and the folder view no longer list `Plan.chat` beside
+  `Plan.md`; the page's icon carries a small speech bubble instead ("Has a page chat"). A
+  chat opened as a page marks its page in the tree. Threads made with New → Chat, with no page
+  of their own, are listed as before.
+- **Deleting a page deletes its chat.** The confirmation says so when the page has one.
+- **Delete a page chat from its panel.** The Page Chat panel's header has a delete button beside
+  *Open as a page*. It asks first, deletes the thread and all of its messages, and leaves the
+  page. Not shown to readers or in a read-only Space.
+- **The page's chat button shows when there is a chat.** On a Markdown page the chat button is a
+  filled speech bubble when the page has a chat, with the tooltip "Page Chat — this page has a
+  chat", and plain when it has none. It changes as soon as a chat is created, by anyone.
+
+### Fixed
+- **A message is sent once, however often Send or Enter is pressed.** Pressing again while a
+  message was still on its way posted it twice, in a chat and in a page's chat. Each copy
+  started its own AI run, which is easy to do with a background AI user, since no waiting
+  dialog shows that the first send is underway.
+- **A folder holding a page with attachments can be deleted.** It used to fail with "Could not
+  delete item", after the page and its attachments were already gone.
+
 ## [2026.11.5] — 2026-11-25
 
 ### Added

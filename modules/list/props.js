@@ -38,7 +38,7 @@ import { icons } from '../core/icons.js';
 import { t } from '../i18n/index.js';
 import { getTaxonomy, flatten } from '../core/taxonomy.js';
 import { enhanceSelect } from '../core/dropdown.js';
-import { normalizeList, spaceLists, loadLookupTargets, targetList, targetName, projectableFields, titleField, GROUP_TYPES, groupEntries, ensureEntryCounter, commentsOn } from './fields.js';
+import { normalizeList, spaceLists, loadLookupTargets, targetList, targetName, projectableFields, titleField, GROUP_TYPES, groupEntries, ensureEntryCounter, commentsOn, trackingOn, isTrackId } from './fields.js';
 
 const el = (tag, cls, text) => {
     const n = document.createElement(tag);
@@ -576,6 +576,20 @@ export const openListPropsModal = async () => {
         container.parentNode.insertBefore(box, container);
     }
     box.querySelector('input').checked = commentsOn(data);
+    // Track changes: the same kind of switch, below Comments.
+    let track = document.getElementById('list-props-track');
+    if (!track) {
+        track = el('label', 'list-props-comments list-props-track');
+        track.id = 'list-props-track';
+        const cb = el('input');
+        cb.type = 'checkbox';
+        cb.id = 'list-props-track-on';
+        const text = el('span');
+        text.append(el('strong', '', t('list.track-changes')), el('small', 'field-helptext', t('list.track-changes-help')));
+        track.append(cb, text);
+        container.parentNode.insertBefore(track, container);
+    }
+    track.querySelector('input').checked = trackingOn(data);
     document.getElementById('list-props-modal').classList.remove('hidden');
 };
 
@@ -728,8 +742,9 @@ export const saveListProps = async () => {
     if (gone.length) {
         data.items.forEach(item => gone.forEach(id => { delete item[id]; }));
         (data.views || []).forEach(v => {
-            v.columns = (v.columns || []).filter(id => kept.has(id));
-            v.filters = (v.filters || []).filter(f => kept.has(f.colId));
+            // Tracking columns are not fields (fields.js): a deleted field never takes them along.
+            v.columns = (v.columns || []).filter(id => kept.has(id) || isTrackId(id));
+            v.filters = (v.filters || []).filter(f => kept.has(f.colId) || isTrackId(f.colId));
         });
     }
     applyGroupChanges(data, out);
@@ -738,6 +753,10 @@ export const saveListProps = async () => {
     // deleted either way — turning comments off hides them.
     if (document.getElementById('list-props-comments-on')?.checked === false) data.comments = false;
     else delete data.comments;
+    // On is written as `track_changes: true`; off drops the key. Stamps already on the items
+    // stay in the file (the server keeps them) and show again if tracking is turned back on.
+    if (document.getElementById('list-props-track-on')?.checked) data.track_changes = true;
+    else delete data.track_changes;
 
     await loadLookupTargets(data);
     await saveListData();

@@ -133,14 +133,16 @@ setTimeout(async () => {
     // Creating a thread from a page that has none. Only reached in the `create` run;
     // the round trip above uses a page whose thread already exists.
     if (new URLSearchParams(location.search).get('probe') === 'create') {
-      // Space-relative, like every data-path in the tree — `Fresh.chat`, not
-      // `Main/Fresh.chat`. The same trap tabs_ui.test.sh documents for tab paths.
-      const treeHas = (p) => document.querySelector('[data-path="' + p + '"]') ? 'yes' : 'no';
-      out = ' before=' + treeHas('Fresh.chat');
+      // A page chat is drawn as a badge on its page's row, not a row of its own
+      // (core/page_chats.js) — so "in the tree" means the page's row carries the badge,
+      // which it can only do once the tree has been refreshed with the new thread.
+      // Space-relative, like every data-path in the tree — `Fresh.md`, not `Main/Fresh.md`.
+      const treeHas = (p) => document.querySelector('#file-navigator [data-path="' + p + '"] .page-chat-badge') ? 'yes' : 'no';
+      out = ' before=' + treeHas('Fresh.md');
       await click('page-chat-btn', 600);
       out += ' asked=' + hidden('page-chat-confirm-lightbox');
       await click('pcl-confirm-btn', 2000);
-      out += ' panel=' + panel() + ' tree=' + treeHas('Fresh.chat');
+      out += ' panel=' + panel() + ' tree=' + treeHas('Fresh.md');
       // The consequence of the tree being stale: treeEntry() had no id to give, so the
       // thread opened as a page without one.
       await click('pc-expand-btn', 1600);

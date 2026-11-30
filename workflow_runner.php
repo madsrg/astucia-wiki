@@ -335,6 +335,11 @@ function wiki_wf_do_action(array $a, array $ctx, string &$log): array {
             if (wiki_ai_disabled($ai)) {
                 return ['status' => 'skipped', 'detail' => 'The AI user "' . ($ai['name'] ?? '') . '" is switched off.'];
             }
+            // Over a daily token limit: skipped for the same reason — a limit is an
+            // administrator's ceiling, and failures would switch the workflow off.
+            if ($limit = wiki_ai_limit_block($ai)) {
+                return ['status' => 'skipped', 'detail' => wiki_ai_limit_text($ai, $limit)];
+            }
             $owner = $ctx['wf']['created_by'] ?? [];
             $job = [
                 'id'           => $run['id'],
@@ -350,6 +355,9 @@ function wiki_wf_do_action(array $a, array $ctx, string &$log): array {
             $log .= "\n--- AI action (" . ($ai['name'] ?? 'AI') . ")\nPROMPT:\n" . $job['prompt'] . "\n\n"
                   . (!empty($res['error']) ? "ERROR:\n" . $res['error'] : "RESULT:\n" . (string)($res['reply'] ?? '')) . "\n"
                   . (!empty($res['debug']) ? "\n" . $res['debug'] . "\n" : '');
+            // Paused or over a limit — including a run the pause stopped part-way — is
+            // skipped, not failed: five failures would switch the workflow itself off.
+            if (!empty($res['limited'])) return ['status' => 'skipped', 'detail' => (string)$res['error']];
             if (!empty($res['error'])) throw new Exception((string)$res['error']);
             $reply = trim((string)($res['reply'] ?? ''));
             $detail = wiki_wf_clip($reply !== '' ? $reply : '(no reply)');

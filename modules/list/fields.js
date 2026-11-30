@@ -264,6 +264,46 @@ export const COMMENTS = '_comments';
 /** Does this list take comments? */
 export const commentsOn = (data) => data?.comments !== false;
 
+// ── Track changes ─────────────────────────────────────────────────────────────
+//
+// A list with `track_changes: true` keeps who created and last changed each item in four keys
+// beside its fields — `_created`, `_createdBy`, `_updated`, `_updatedBy` ({ uid, name }). Like
+// comments, the **server** writes them (wiki_list_track_stamp() in lists.php); the browser only
+// shows them, and whatever it sends for them is replaced by what is on disk.
+
+/** Does this list track who created and changed its items? Off by default. */
+export const trackingOn = (data) => data?.track_changes === true;
+
+// The four as columns a view can show, sort and filter on — **never written to `columns`**:
+// they are made here from the item's keys, so a field cannot be confused with them, List
+// properties never lists them, and nothing the server checks or exports by field changes. A
+// named view keeps their ids in its `columns` / `filters` like any field's (they drop out of
+// sight while tracking is off and come back with it); All items, which has no column list of
+// its own, shows those named in the list's `track_columns`, after its fields.
+const TRACK_COLUMN_DEFS = [
+    { id: '_created',   type: 'tracked_at', key: 'list.col-created' },
+    { id: '_createdBy', type: 'tracked_by', key: 'list.col-created-by' },
+    { id: '_updated',   type: 'tracked_at', key: 'list.col-updated' },
+    { id: '_updatedBy', type: 'tracked_by', key: 'list.col-updated-by' },
+];
+export const TRACK_IDS = TRACK_COLUMN_DEFS.map(c => c.id);
+export const isTrackId = (id) => TRACK_IDS.includes(id);
+
+/** The tracking columns, named in the reader's language — empty while tracking is off. */
+export const trackColumns = (data) => trackingOn(data)
+    ? TRACK_COLUMN_DEFS.map(({ id, type, key }) => ({ id, type, name: t(key), tracking: true })) : [];
+
+/** Every column a view may show or filter on: the fields, then the tracking columns. */
+export const viewColumns = (data) => [...(data?.columns || []), ...trackColumns(data)];
+
+/** All items' columns: the fields shown in it, then the tracking columns it names. */
+export const allItemsColumns = (data) => {
+    const extra = trackColumns(data);
+    const named = Array.isArray(data?.track_columns) ? data.track_columns : [];
+    return [...(data?.columns || []).filter(c => c.showInListView !== false),
+            ...named.map(id => extra.find(c => c.id === id)).filter(Boolean)];
+};
+
 /** A log of comments, oldest first: only well-formed entries. */
 export const commentEntries = (value) => (Array.isArray(value) ? value : [])
     .filter(e => e && typeof e === 'object' && typeof e.text === 'string');
@@ -276,6 +316,7 @@ export const commentTime = (at) => {
 
 /** What a field sorts by: a number as a number, Yes before No, else its text. */
 export const sortValue = (col, item, columns) => {
+    if (col.type === 'tracked_at') return typeof item[col.id] === 'string' ? item[col.id] : '';
     if (col.type === 'number') { const n = Number(item[col.id]); return item[col.id] == null || item[col.id] === '' || !Number.isFinite(n) ? null : n; }
     if (col.type === 'boolean') return item[col.id] === true ? 0 : 1;
     return cellText(col, item, columns);
@@ -313,6 +354,8 @@ export const filterMatches = (col, item, value, columns) => {
  */
 export const cellText = (col, item, columns) => {
     if (!col || !item) return '';
+    if (col.type === 'tracked_at') return typeof item[col.id] === 'string' ? commentTime(item[col.id]) : '';
+    if (col.type === 'tracked_by') return String(item[col.id]?.name ?? '');
     if (col.type === 'object') {
         return groupEntries(col, item[col.id]).map(e => groupSummary(col, e)).join('; ');
     }

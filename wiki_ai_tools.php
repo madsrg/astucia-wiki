@@ -67,7 +67,7 @@ function wiki_tool_definitions(bool $with_memory = true, bool $with_skills = fal
         ],
         [
             'name'        => 'wiki_read_page',
-            'description' => 'Read the full content of a wiki page by its relative path. Not only Markdown: ".md" returns the markdown source, ".json" returns the raw JSON document — use this to read stored data such as sales figures before summarising or charting it — ".list" returns the structured list file (its "columns" are the fields of the list; a field of type "lookup" stores an array of item ids from the list whose page id is in its "lookup.list" — read that list to see what they are — and a "lookup_field" column is a read-only copy of another field of those items; a "number" holds a JSON number, a "boolean" (Yes/No) true or false; a "choice" with "taxonomy" takes the names of the items in that taxonomy folder (see wiki_get_taxonomy), and with "multiple" an array of them; "_comments" on an item is the comment log of that item — {id, by (user id), name, at (UTC time), text} entries, oldest first — not a field; wiki_update_list_item changes one item\'s fields or adds a comment to it, wiki_add_list_item adds a new item, and wiki_create_list creates a new list), and ".chat" returns the thread as JSON. Anything else is refused.',
+            'description' => 'Read the full content of a wiki page by its relative path. Not only Markdown: ".md" returns the markdown source, ".json" returns the raw JSON document — use this to read stored data such as sales figures before summarising or charting it — ".list" returns the structured list file (its "columns" are the fields of the list; a field of type "lookup" stores an array of item ids from the list whose page id is in its "lookup.list" — read that list to see what they are — and a "lookup_field" column is a read-only copy of another field of those items; a "number" holds a JSON number, a "boolean" (Yes/No) true or false; a "choice" with "taxonomy" takes the names of the items in that taxonomy folder (see wiki_get_taxonomy), and with "multiple" an array of them; "_comments" on an item is the comment log of that item — {id, by (user id), name, at (UTC time), text} entries, oldest first — not a field; a list with "track_changes": true records on each item "_created" and "_updated" (UTC times) and "_createdBy" / "_updatedBy" ({uid, name}) — who added the item and who last changed it, written by the wiki, not fields; wiki_update_list_item changes one item\'s fields or adds a comment to it, wiki_add_list_item adds a new item, and wiki_create_list creates a new list), and ".chat" returns the thread as JSON. Anything else is refused.',
             'params'      => [
                 'type'       => 'object',
                 'properties' => ['path' => ['type' => 'string', 'description' => 'Relative path to the page, e.g. Notes/Meeting.md']],
@@ -132,6 +132,7 @@ function wiki_tool_definitions(bool $with_memory = true, bool $with_skills = fal
                                      'list'        => ['type' => 'string'],
                                  ], 'required' => ['name', 'type']]],
                     'title'  => ['type' => 'string', 'description' => 'Name of the field that is the Title. Optional: the first "text" field otherwise.'],
+                    'track_changes' => ['type' => 'boolean', 'description' => 'Optional: true to record on each item who created it and who last changed it, and when. Off by default.'],
                 ],
                 'required'   => ['path', 'fields'],
             ],
@@ -301,8 +302,8 @@ function wiki_tool_definitions(bool $with_memory = true, bool $with_skills = fal
         fn($t) => !in_array($t['name'], ['wiki_remember', 'wiki_recall', 'wiki_forget'], true)));
 }
 
-function get_wiki_tools($provider, bool $with_memory = true, bool $with_skills = false) {
-    $tools_def = wiki_tool_definitions($with_memory, $with_skills);
+function get_wiki_tools($provider, bool $with_memory = true, bool $with_skills = false, ?array $ai_user = null) {
+    $tools_def = wiki_ai_offered_tools(wiki_tool_definitions($with_memory, $with_skills), $ai_user);
     $family = llm_family($provider);
     if ($family === 'anthropic') {
         return array_map(fn($t) => [
@@ -530,6 +531,55 @@ const WIKI_AI_SEARCH_EXTS = ['md', 'json'];
 
 const WIKI_AI_WRITE_TOOLS = ['wiki_write_page', 'wiki_write_json', 'wiki_update_list_item', 'wiki_add_list_item', 'wiki_create_list', 'wiki_add_tags', 'wiki_set_tags', 'wiki_mention_users', 'wiki_post_chat', 'wiki_rename_page', 'wiki_remember', 'wiki_forget'];
 
+// ── Which wiki tools an AI user may use (US-0025) ─────────────────────────────────────
+// `ai_config.tools`: absent = every tool its role allows (every AI user before this, and a
+// new one, so nothing changed on release); else the list of tool names ticked in Admin →
+// AI Users → Tools. The role is still the ceiling — a reader is never offered a writing
+// tool, and the writing tools refuse a reader whatever the list says. Only the wiki's own
+// tools are governed here; an MCP server's tools follow the AI user's MCP server choice.
+
+/** Every wiki tool, in the order they are defined (memory and skills included). */
+function wiki_ai_tool_names(): array {
+    static $names = null;
+    return $names ??= array_column(wiki_tool_definitions(true, true), 'name');
+}
+
+/** The wiki tools a role can use at all: a reader never writes. */
+function wiki_ai_role_tools(string $role): array {
+    return $role === 'reader'
+        ? array_values(array_diff(wiki_ai_tool_names(), WIKI_AI_WRITE_TOOLS))
+        : wiki_ai_tool_names();
+}
+
+/**
+ * A posted tool choice as it is stored: null when everything the role allows is ticked —
+ * so an AI user with every tool keeps following the defaults, and gets a tool a later
+ * release adds — else the known names that were ticked, in definition order.
+ */
+function wiki_ai_tools_normalize($in, string $role): ?array {
+    if (!is_array($in)) return null;
+    $list = array_values(array_intersect(wiki_ai_tool_names(), array_map('strval', $in)));
+    return array_diff(wiki_ai_role_tools($role), $list) ? $list : null;
+}
+
+/** Whether this actor's tool choice lets it use $tool. People, API accounts and anything
+ *  that is not a wiki tool (an MCP server's) are not governed by it. */
+function wiki_ai_tool_allowed(?array $actor, string $tool): bool {
+    if (empty($actor['is_ai'])) return true;
+    $list = $actor['ai_config']['tools'] ?? null;
+    if (!is_array($list) || !in_array($tool, wiki_ai_tool_names(), true)) return true;
+    return in_array($tool, $list, true);
+}
+
+/** The tool definitions this actor is offered: its ticked tools, within its role. The
+ *  model is not told about the others. */
+function wiki_ai_offered_tools(array $defs, ?array $actor): array {
+    if (empty($actor['is_ai'])) return $defs;
+    $reader = ($actor['role'] ?? 'editor') === 'reader';
+    return array_values(array_filter($defs, fn($t) => wiki_ai_tool_allowed($actor, $t['name'])
+        && !($reader && in_array($t['name'], WIKI_AI_WRITE_TOOLS, true))));
+}
+
 // Longer than a person's 2000-character chat limit: a review of a page is the point of
 // wiki_post_chat, and that is often longer than a chat line. Still a ceiling, since every
 // message is re-read into each later prompt's transcript.
@@ -619,6 +669,21 @@ function _wiki_memory_commit(string $space_dir, string $rel, array $ai_user, str
 }
 
 function execute_ai_tool($tool_name, $tool_input, $ai_user, $indexer, $space_dir) {
+    // "Pause all AI users" (US-0027): no AI user acts while paused, whichever route the call
+    // came by — a run in progress (whose next model call then stops it) or an outside
+    // agent on MCP with an AI user's token. API accounts are not AI users and carry on.
+    if (!empty($ai_user['is_ai']) && wiki_ai_paused()) {
+        return 'Error: ' . wiki_ai_paused_text();
+    }
+    // The tools an administrator ticked for this AI user (US-0025). Asked here because a
+    // model can name a tool it was never offered — a retry, a guess, an outside agent on
+    // MCP — and this is where every route's tool calls meet. Logged as a denial.
+    if (!wiki_ai_tool_allowed($ai_user, (string)$tool_name)) {
+        $denied = 'Error: the tool "' . $tool_name . '" is not enabled for AI user ' . ($ai_user['name'] ?? 'AI')
+                . '. An administrator chooses its tools in Admin → AI Users → Tools.';
+        _wiki_ai_audit_tool_denied((string)$tool_name, $ai_user, $space_dir, $denied);
+        return $denied;
+    }
     // Whatever this tool writes, the AI user wrote it — for the workflows' "not AI edits"
     // filter. Set here because this is where api.php (inline chat replies, which would
     // otherwise be credited to the person whose message started them), mcp.php and the
@@ -733,6 +798,23 @@ function execute_ai_tool($tool_name, $tool_input, $ai_user, $indexer, $space_dir
 function _wiki_post_chat_existed(array $input, string $space_dir): bool {
     $side = wiki_page_chat_sidecar(ltrim(str_replace('..', '', (string)($input['target'] ?? '')), '/'));
     return $side === null || is_file(rtrim($space_dir, '/') . '/' . $side);
+}
+
+/** The audit entry for a tool call refused by the AI user's tool choice — any tool, reading
+ *  ones included, since "it tried a tool it was not given" is the line someone looks for. */
+function _wiki_ai_audit_tool_denied(string $tool, $ai_user, string $space_dir, string $denied): void {
+    if (!wiki_audit_enabled()) return;
+    $ctx = $GLOBALS['_wiki_audit_context'] ?? [];
+    wiki_audit_set_context(array_merge($ctx, [
+        'user'    => $ai_user['name'] ?? 'AI',
+        'user_id' => $ai_user['uid'] ?? null,
+        'via'     => $ctx['via'] ?? 'ai',
+    ]));
+    $fields = ['object_category' => 'tool', 'object' => $tool, 'api_action' => $tool, 'tool' => $tool,
+               'change_type' => 'tool_not_enabled', 'reason' => ltrim(substr($denied, 6))];
+    $space = rtrim($space_dir, '/');
+    if (defined('PAGES_DIR') && $space !== rtrim(PAGES_DIR, '/')) $fields['space'] = basename($space);
+    wiki_audit_log('execute', 'failure', $fields);
 }
 
 // Tools report failure by returning a string that starts with "Error:" — the existing
@@ -1467,7 +1549,9 @@ function wiki_ai_create_list(array $input, $ai_user, $indexer, string $space_dir
     if ($columns[$at]['type'] !== 'text_single') return "Error: the Title \"{$columns[$at]['name']}\" must be a \"text\" field. Nothing was created.";
     $columns[$at]['role'] = 'title';
 
-    $raw = json_encode(['git_commit' => false, 'columns' => $columns, 'items' => [], 'nextItemId' => 1],
+    $new_list = ['git_commit' => false, 'columns' => $columns, 'items' => [], 'nextItemId' => 1];
+    if (!empty($input['track_changes'])) $new_list['track_changes'] = true;
+    $raw = json_encode($new_list,
                        JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     if (($bad = wiki_list_check($raw)) !== null) return 'Error: ' . wiki_list_check_message($bad) . ' Nothing was created.';
 
@@ -1554,6 +1638,7 @@ function wiki_ai_add_list_item(array $input, $ai_user, $indexer, string $space_d
     $st = wiki_list_comments_stamp($raw, $old_raw, ['uid' => (int)($ai_user['uid'] ?? 0), 'name' => (string)($ai_user['name'] ?? 'AI')], false);
     if (isset($st['error'])) return $done('Error: ' . wiki_list_check_message($st['error']) . ' Nothing was added.');
     $raw = $st['content'];
+    $raw = wiki_list_track_stamp($raw, $old_raw, ['uid' => (int)($ai_user['uid'] ?? 0), 'name' => (string)($ai_user['name'] ?? 'AI')])['content'];
     if (($bad = wiki_list_check($raw)) !== null) return $done('Error: ' . wiki_list_check_message($bad) . ' Nothing was added.');
     if (file_put_contents($abs, $raw) === false) return $done('Error: could not write the list.');
     clearstatcache(true, $abs);
@@ -1627,6 +1712,7 @@ function wiki_ai_update_list_item(array $input, $ai_user, $indexer, string $spac
     $st = wiki_list_comments_stamp($raw, $old_raw, ['uid' => (int)($ai_user['uid'] ?? 0), 'name' => (string)($ai_user['name'] ?? 'AI')], false);
     if (isset($st['error'])) return $done('Error: ' . wiki_list_check_message($st['error']) . ' Nothing was changed.');
     $raw = $st['content'];
+    $raw = wiki_list_track_stamp($raw, $old_raw, ['uid' => (int)($ai_user['uid'] ?? 0), 'name' => (string)($ai_user['name'] ?? 'AI')])['content'];
     if (($bad = wiki_list_check($raw)) !== null) return $done('Error: ' . wiki_list_check_message($bad) . ' Nothing was changed.');
     if (file_put_contents($abs, $raw) === false) return $done('Error: could not write the list.');
     clearstatcache(true, $abs);

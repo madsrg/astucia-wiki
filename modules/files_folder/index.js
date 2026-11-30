@@ -9,6 +9,7 @@ import { showToast, confirmModal, promptModal, canUpload, uploadTooLarge } from 
 import { t } from '../i18n/index.js';
 import { updateBreadcrumb, updateFavoriteBtn } from '../nav/index.js';
 import { initBulk, rowCheckbox, syncBulk, showBulk, resetBulk, isSelectable } from './bulk.js';
+import { foldPageChats, chatBadgeHtml } from '../core/page_chats.js';
 
 
 // ── File type icons ───────────────────────────────────────────────────────────
@@ -448,6 +449,11 @@ const renderFolder = (items, path, { filtered = false } = {}) => {
         const span = document.createElement('span');
         span.className = cls + (!entry.up && kindOf(entry) === 'folder' ? ' ff-folder-icon' : '');
         span.innerHTML = entry.up ? icons.up : icons[KINDS[kindOf(entry)].icon];
+        if (entry.hasChat) {
+            span.classList.add('has-page-chat');
+            span.insertAdjacentHTML('beforeend', chatBadgeHtml());
+            span.title = t('tree.has-chat');
+        }
         return span;
     };
     const labelFor = (entry) => entry.up ? '..' : entryName(entry);
@@ -634,7 +640,7 @@ export const loadFolderView = async (path) => {
     }
     paneMode    = 'folder';
     folderPath  = target;
-    folderItems = items;
+    folderItems = foldPageChats(items);   // a page's chat is a badge on the page (core/page_chats.js)
     state.currentPagePath = target;
     state.currentPageType = 'folder';
     state.currentPageId   = null;

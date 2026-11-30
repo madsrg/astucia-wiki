@@ -76,6 +76,7 @@ const body = (mine) => {
         row('{{_add.cards}}', esc(t('generators.help-b-add'))),
         row('{{#_comments}}{{name}} {{at}} {{text}}{{/_comments}}', esc(t('generators.help-k-comments'))),
         row('{{_comment_form}}', esc(t('generators.help-b-comment-form'))),
+        row('{{_created}} {{_createdBy}} {{_updated}} {{_updatedBy}}', esc(t('generators.help-b-tracking'))),
         row('{{_source.title}}', esc(t('generators.help-b-source-title'))),
         row('{{_source.url}}', esc(t('generators.help-b-source-url'))),
         row('{{_row.id}}', esc(t('generators.help-b-row'))),

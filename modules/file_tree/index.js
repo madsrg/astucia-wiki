@@ -9,6 +9,7 @@ import { watch, rtTopic } from '../realtime/index.js';
 import { loadFilesFolder, loadFolderView, isFolderViewActive } from '../files_folder/index.js';
 import { showToast, canUpload } from '../core/utils.js';
 import { t } from '../i18n/index.js';
+import { foldPageChats, pageOfChat, chatBadgeHtml } from '../core/page_chats.js';
 
 // ── Large folders ─────────────────────────────────────────────────────────────
 //
@@ -54,6 +55,8 @@ const bigFolderRow = (folderPath, n, cls) => {
  */
 export const renderTree = (items, parentElement, { cap = false, folderPath = '' } = {}) => {
     const ul = document.createElement('ul');
+    // A page's chat is a badge on the page, not a row of its own (core/page_chats.js).
+    items = foldPageChats(items);
     const big = cap && isBigFolder(items);
     (big ? items.filter(isDirItem) : items).forEach(item => {
         const li = document.createElement('li');
@@ -77,9 +80,9 @@ export const renderTree = (items, parentElement, { cap = false, folderPath = '' 
 
         const itemType = isDiagram ? 'diagram' : (isList ? 'list' : (isChat ? 'chat' : (isSearch ? 'search' : item.type)));
         li.innerHTML = `
-            <div class="file-item-content" data-path="${item.path}" data-type="${itemType}" data-id="${item.id || ''}" data-tags='${JSON.stringify(item.tags || [])}'>
+            <div class="file-item-content" data-path="${item.path}" data-type="${itemType}" data-id="${item.id || ''}" data-tags='${JSON.stringify(item.tags || [])}'${item.hasChat ? ` data-has-chat="1" title="${escAttr(t('tree.has-chat'))}"` : ''}>
                 <span class="file-item-name">
-                    <span class="folder-icon">${icon}</span>
+                    <span class="folder-icon${item.hasChat ? ' has-page-chat' : ''}">${icon}${item.hasChat ? chatBadgeHtml() : ''}</span>
                     <span>${displayName}</span>
                 </span>
             </div>
@@ -125,8 +128,9 @@ export const treeEntry = (path) => {
     if (!path) return null;
     const el = document.querySelector(`#file-navigator [data-path="${CSS.escape(path)}"]:not([data-type="bigfolder"])`);
     if (!el) {
-        // A page inside a large folder has no row unless it is the one pinned there; the
-        // tree data holds it either way. The id comes back as a string, as a dataset would.
+        // A page inside a large folder has no row unless it is the one pinned there, and a
+        // page chat never has one (it is a badge on its page); the tree data holds both
+        // either way. The id comes back as a string, as a dataset would.
         const item = treeItem(path);
         return item ? { id: item.id != null ? String(item.id) : '', tags: item.tags || [] } : null;
     }
@@ -176,6 +180,7 @@ export const renderBrowsePane = (items, currentPath) => {
 
     // A large folder lists its subfolders and the open page, then one "browse…" row —
     // the same cap as the tree.
+    items = foldPageChats(items);   // a page's chat is a badge on the page (core/page_chats.js)
     const big = isBigFolder(items);
     (big ? items.filter(i => isDirItem(i) || i.path === state.currentPagePath) : items).forEach(item => {
         const li = document.createElement('li');
@@ -185,7 +190,9 @@ export const renderBrowsePane = (items, currentPath) => {
         const isSearch  = item.name.endsWith('.search');
         const isJson    = item.name.endsWith('.json');
         const displayName = item.name.replace(/\.(md|drawio|list|chat|search|json)$/, '');
-        const isActive = state.currentPagePath && item.path === state.currentPagePath;
+        // A page chat open in the main area marks its page, the row it is folded into.
+        const isActive = state.currentPagePath
+            && (item.path === state.currentPagePath || item.path === pageOfChat(state.currentPagePath));
 
         let icon = icons.file;
         if (item.type === 'folder') icon = icons.folder;
@@ -199,9 +206,9 @@ export const renderBrowsePane = (items, currentPath) => {
 
         const bType = isDiagram ? 'diagram' : (isList ? 'list' : (isChat ? 'chat' : (isSearch ? 'search' : item.type)));
         li.innerHTML = `
-            <div class="browse-item-content ${isActive ? 'active' : ''}" data-path="${item.path}" data-type="${bType}" data-id="${item.id || ''}" data-tags='${JSON.stringify(item.tags || [])}'>
+            <div class="browse-item-content ${isActive ? 'active' : ''}" data-path="${item.path}" data-type="${bType}" data-id="${item.id || ''}" data-tags='${JSON.stringify(item.tags || [])}'${item.hasChat ? ` data-has-chat="1" title="${escAttr(t('tree.has-chat'))}"` : ''}>
                 <span class="file-item-name">
-                    <span class="folder-icon">${icon}</span>
+                    <span class="folder-icon${item.hasChat ? ' has-page-chat' : ''}">${icon}${item.hasChat ? chatBadgeHtml() : ''}</span>
                     <span>${displayName}</span>
                 </span>
                 ${item.type === 'folder' ? '<span class="folder-arrow">></span>' : ''}
@@ -220,6 +227,9 @@ export const revealAndSelectFile = (path) => {
         if (el.querySelector('.file-item-content')?.dataset.path !== path) el.remove();
     });
     if (!path) return;
+    // A page chat has no row of its own: its page's row is the one to mark.
+    const page = pageOfChat(path);
+    if (page && treeItem(page)) path = page;
 
     let activeEl = document.querySelector(`#file-navigator [data-path="${CSS.escape(path)}"]:not([data-type="bigfolder"])`);
     if (!activeEl) {
@@ -305,6 +315,23 @@ export const syncFolderPane = async (collapsed) => {
 let _onGenerateTagCloud = null;
 let _onLoadPage = null;
 
+/**
+ * Mark the open page's chat button when the page has a chat. The tree data is where that
+ * is known — a page chat is a `.chat` beside the `.md` (core/page_chats.js) — so this runs
+ * whenever the page changes and whenever the tree does: a thread created from the panel,
+ * by an AI or a workflow, or in another browser shows up without reloading the page.
+ */
+export const syncPageChatButton = () => {
+    const btn = document.getElementById('page-chat-btn');
+    if (!btn) return;
+    const p = state.currentPagePath || '';
+    const has = state.currentPageType === 'md' && /\.md$/i.test(p) && !!treeItem(p.replace(/\.md$/i, '.chat'));
+    btn.classList.toggle('has-page-chat', has);
+    // Through data-i18n-title, so a language switch keeps the right wording.
+    btn.dataset.i18nTitle = has ? 'page-chat.open-btn-has' : 'page-chat.open-btn';
+    btn.title = t(btn.dataset.i18nTitle);
+};
+
 export const refreshFileTree = async () => {
     const fileNavigator = document.getElementById('file-navigator');
     const result = await api.call('list');
@@ -318,6 +345,7 @@ export const refreshFileTree = async () => {
         // made in another one. Announced rather than imported: modules/tags already imports
         // this module, and it owns the open page's tag strip.
         document.dispatchEvent(new CustomEvent('wiki:treerefresh'));
+        syncPageChatButton();   // a thread created or deleted anywhere shows on the open page
         // The folder listing is drawn from this tree, so it has to be repainted with it —
         // otherwise a folder created from the listing's own New menu, or one that appeared
         // from an external change, shows up only after navigating away and back.

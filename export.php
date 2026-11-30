@@ -89,6 +89,9 @@ switch ($format) {
         foreach ($raw_by_id as $raw_item) if (wiki_list_comment_entries($raw_item[WIKI_LIST_COMMENTS] ?? null)) { $with_comments = true; break; }
         $headers = array_map(function($col) { return $col['name']; }, $columns);
         if ($with_comments) $headers[] = 'Comments';
+        // Who created and last changed each item, when the list tracks it (lists.php).
+        $with_tracking = wiki_list_tracking_on($list_raw);
+        if ($with_tracking) array_push($headers, 'Created', 'Created by', 'Modified', 'Modified by');
         fputcsv($output, $headers);
         
         // Rows
@@ -98,6 +101,13 @@ switch ($format) {
                 $row[] = $item[$col['id']] ?? '';
             }
             if ($with_comments) $row[] = wiki_list_comments_text($raw_by_id[(string)($item['id'] ?? '')] ?? []);
+            if ($with_tracking) {
+                $ri = $raw_by_id[(string)($item['id'] ?? '')] ?? [];
+                foreach (['created', 'updated'] as $k) {
+                    $row[] = is_string($ri['_' . $k] ?? null) ? wiki_list_comment_time($ri['_' . $k]) : '';
+                    $row[] = (string)($ri['_' . $k . 'By']['name'] ?? '');
+                }
+            }
             fputcsv($output, $row);
         }
         fclose($output);

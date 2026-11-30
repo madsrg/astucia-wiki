@@ -4,6 +4,7 @@
 import { state } from '../core/state.js';
 import { saveListData } from './data.js';
 import { t } from '../i18n/index.js';
+import { viewColumns, trackColumns, isTrackId } from './fields.js';
 
 // ── Filter rows ───────────────────────────────────────────────────────────────
 
@@ -14,7 +15,7 @@ const appendFilterRow = (container, colId, value) => {
 
     const select = document.createElement('select');
     select.className = 'filter-col-select form-control';
-    data.columns.forEach(col => {
+    viewColumns(data).forEach(col => {
         const opt = document.createElement('option');
         opt.value = col.id;
         opt.textContent = col.name;
@@ -122,22 +123,29 @@ const buildSettingsForm = () => {
     const form = document.getElementById('view-settings-form');
     form.innerHTML = '';
 
+    // The tracking columns (fields.js) are offered with the fields when the list tracks changes.
+    const cols = viewColumns(data);
+    const shownTrack = Array.isArray(data.track_columns) ? data.track_columns : [];
     let orderedCols;
     if (activeView) {
         const inView = activeView.columns
-            .map(id => data.columns.find(c => c.id === id)).filter(Boolean);
-        const notInView = data.columns.filter(
+            .map(id => cols.find(c => c.id === id)).filter(Boolean);
+        const notInView = cols.filter(
             c => !activeView.columns.includes(c.id) && c.type !== 'autoincrement'
         );
         orderedCols = [...inView, ...notInView];
     } else {
-        orderedCols = data.columns.filter(c => c.type !== 'autoincrement');
+        // All items shows its tracking columns after the fields: those it shows first, in order.
+        const extra = trackColumns(data);
+        orderedCols = [...data.columns.filter(c => c.type !== 'autoincrement'),
+                       ...shownTrack.map(id => extra.find(c => c.id === id)).filter(Boolean),
+                       ...extra.filter(c => !shownTrack.includes(c.id))];
     }
 
     orderedCols.forEach(col => {
         const isChecked = activeView
             ? activeView.columns.includes(col.id)
-            : col.showInListView !== false;
+            : (col.tracking ? shownTrack.includes(col.id) : col.showInListView !== false);
         appendSettingsRow(form, col, isChecked);
     });
 
@@ -189,7 +197,13 @@ export const init = () => {
                 }))
                 .filter(f => f.value);
         } else {
-            const orderedIds = rows.map(r => r.dataset.colId);
+            const orderedIds = rows.map(r => r.dataset.colId).filter(id => !isTrackId(id));
+            // Tracking columns are not fields: All items keeps the ones ticked, in their order,
+            // in `track_columns` (always after the fields). Those of a list not tracking now stay.
+            const track = trackColumns(data).length
+                ? rows.map(r => r.dataset.colId).filter(id => isTrackId(id) && checkedIds.includes(id))
+                : (Array.isArray(data.track_columns) ? data.track_columns : []);
+            if (track.length) data.track_columns = track; else delete data.track_columns;
             const autoincCols = data.columns.filter(c => c.type === 'autoincrement');
             const reordered = orderedIds.map(id => data.columns.find(c => c.id === id)).filter(Boolean);
             data.columns = [...autoincCols, ...reordered];

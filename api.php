@@ -39,6 +39,16 @@ wiki_remember_restore();   // OTP "keep me signed in" — before anything reads 
 // --- Service Token auth (AI users: wk_ai_…, API Accounts: wk_sys_…) ---
 $ai_auth_user = resolve_service_token_auth();
 
+// "Pause all AI users" (US-0027) holds an outside agent borrowing an AI user's token too.
+// Refused with the reason rather than as an unknown token, so the agent's log says what
+// happened. (MCP is refused per tool call, in execute_ai_tool().) API accounts carry on.
+if ($ai_auth_user && !empty($ai_auth_user['is_ai']) && wiki_ai_paused()) {
+    header('HTTP/1.1 503 Service Unavailable');
+    header('Content-Type: application/json');
+    echo json_encode(['success' => false, 'paused' => true, 'message' => wiki_ai_paused_text()]);
+    exit;
+}
+
 // --- Role-based access control ---
 function get_current_role() {
     global $ai_auth_user;
@@ -527,7 +537,7 @@ if (isset($_REQUEST['action'])) {
         // Memory tools only where memory is actually on — see wiki_tool_definitions().
         $tools          = get_wiki_tools($provider,
                               wiki_ai_memory_enabled($config) && wiki_space_dir_memory($space_dir),
-                              wiki_skills_active($space_dir, $config));
+                              wiki_skills_active($space_dir, $config), $ai_user);
         $mcp_tool_map_c    = [];
         $mcp_calls_c       = [];
         $mcp_server_ids_c  = $config['mcp_server_ids']   ?? [];
@@ -698,6 +708,10 @@ if (isset($_REQUEST['action'])) {
             // Final pass: forbid tools so the model must produce a text reply.
             if ($force_final) $payload['tool_choice'] = $family === 'anthropic' ? ['type' => 'none'] : 'none';
 
+            // "Pause all AI users" stops a run in progress at its next model call
+            // (US-0027) — unlike a daily limit, which lets a started run finish. Tool
+            // calls are refused by execute_ai_tool() meanwhile.
+            if (wiki_ai_paused()) { $api_error = wiki_ai_paused_stop_text(); break; }
             $api_call_count++;
             $write_status('calling_api', ['iteration' => $iter + 1]);
             $call_start = microtime(true);
@@ -736,9 +750,10 @@ if (isset($_REQUEST['action'])) {
 
             // One capture point for all three wire families, before the family-specific
             // branches — every successful pass adds a row to the /debug usage table.
-            if ($debug_on) {
-                $_u = ai_usage_tokens($data);
-                if ($_u['in'] || $_u['out']) $debug_usage[] = $_u;
+            $_u = ai_usage_tokens($data);
+            if ($_u['in'] || $_u['out']) {
+                if ($debug_on) $debug_usage[] = $_u;
+                wiki_ai_usage_add((int)($ai_user['uid'] ?? 0), $_u['in'], $_u['out']);   // the daily count
             }
 
             // Detect error responses before attempting to parse content
@@ -1052,7 +1067,7 @@ if (isset($_REQUEST['action'])) {
                       'delete_attachment', 'upload_to_folder', 'delete_folder_file', 'create_library_folder', 'update_tags', 'sync_fm_tags',
                       'save_diagram_svg', 'upload_page', 'create_space', 'rename_space', 'set_git_commit', 'commit_snapshot', 'git_restore',
                       'retarget_wikilinks', 'set_frontmatter', 'geocode', 'generator_render', 'generator_detach', 'generator_preview', 'generator_sources', 'generator_create', 'generator_settings'];
-    $admin_actions = ['admin_setup_status', 'admin_setup_startup', 'admin_mail_settings', 'admin_mail_test', 'admin_mail_save', 'admin_mail_remove', 'admin_get_generators', 'admin_chat_retention', 'admin_frontmatter_settings', 'admin_map_settings', 'admin_mention_settings', 'admin_ai_memory_settings', 'admin_system_info', 'admin_prompt_gallery',
+    $admin_actions = ['admin_setup_status', 'admin_setup_startup', 'admin_mail_settings', 'admin_mail_test', 'admin_mail_save', 'admin_mail_remove', 'admin_get_generators', 'admin_chat_retention', 'admin_frontmatter_settings', 'admin_map_settings', 'admin_mention_settings', 'admin_ai_memory_settings', 'admin_ai_usage_settings', 'admin_ai_pause', 'admin_system_info', 'admin_prompt_gallery',
                       'admin_set_space_fm_edit', 'admin_set_space_fm_autostamp', 'admin_set_space_fm_tags_sync', 'admin_set_space_memory',
                       'admin_set_space_skills', 'admin_ai_skills_settings', 'admin_skills_list', 'admin_skill_get', 'admin_skill_save',
                       'admin_skill_delete', 'admin_skill_import_stage', 'admin_skill_import_commit',
@@ -1067,7 +1082,7 @@ if (isset($_REQUEST['action'])) {
                       'admin_delete_ai_user', 'admin_regenerate_ai_token',
                       'admin_get_api_accounts', 'admin_save_api_account',
                       'admin_delete_api_account', 'admin_regenerate_api_token',
-                      'admin_get_agent_jobs', 'admin_preview_schedule', 'admin_save_agent_job', 'admin_delete_agent_job', 'admin_run_agent_job', 'admin_agent_job_status', 'admin_get_agent_job_logs',
+                      'admin_get_agent_jobs', 'admin_preview_schedule', 'admin_save_agent_job', 'admin_toggle_agent_job', 'admin_delete_agent_job', 'admin_run_agent_job', 'admin_agent_job_status', 'admin_get_agent_job_logs',
                       'admin_get_oneoff_job_log',
                       'git_deleted_files', 'git_restore_deleted',
                       'admin_reindex',
@@ -1928,6 +1943,22 @@ if (isset($_REQUEST['action'])) {
                         $chat_data['nextMessageId']++;
                         $_aiu = null;
                     }
+                    // Over a daily token limit (ai_usage.php): the same kind of notice,
+                    // since a run that never starts must still say why in the thread.
+                    // `notice_scope` lets the client word which limit it was.
+                    if ($_aiu !== null && ($_ai_limit = wiki_ai_limit_block($_aiu))) {
+                        $chat_data['messages'][] = [
+                            'id'           => $chat_data['nextMessageId'],
+                            'uid'          => (int)($_aiu['uid'] ?? 0),
+                            'name'         => (string)$_aiu['name'],
+                            'timestamp'    => date('c'),
+                            'text'         => wiki_ai_limit_text($_aiu, $_ai_limit),
+                            'notice'       => 'ai_limit',
+                            'notice_scope' => $_ai_limit['scope'],
+                        ];
+                        $chat_data['nextMessageId']++;
+                        $_aiu = null;
+                    }
                     if ($_aiu !== null) {
                         $_pending_placeholder_id = $chat_data['nextMessageId'];
                         $chat_data['messages'][] = [
@@ -2501,6 +2532,7 @@ if (isset($_REQUEST['action'])) {
                 }
                 if (!$qj_ai) throw new Exception('No AI user named "' . $qj_ai_name . '".');
                 if (wiki_ai_disabled($qj_ai)) throw new Exception('The AI user "' . ($qj_ai['name'] ?? $qj_ai_name) . '" is switched off.');
+                if ($qj_limit = wiki_ai_limit_block($qj_ai)) throw new Exception(wiki_ai_limit_text($qj_ai, $qj_limit));
 
                 // The job runs later, outside this session — so the AI user's own space
                 // grant is what authorises it, checked here while we still can.
@@ -2822,6 +2854,57 @@ if (isset($_REQUEST['action'])) {
                 }
                 $user_list = wiki_public_user_list();
                 echo json_encode(['success' => true, 'data' => $user_list, 'rev' => wiki_users_rev($user_list)]);
+                break;
+
+            case 'ai_token_usage':
+                // /aiTokenUsage: tokens per AI user over the last seven days, beside the
+                // limits. For the people who can start AI work — editors and admins; a reader
+                // or an AI user gets a refusal. Names and numbers only, nothing secret.
+                if (get_current_role() === 'reader' || !empty($ai_auth_user['is_ai'])) {
+                    throw new Exception('Only editors and administrators can see AI token usage.');
+                }
+                $atu_users = file_exists(WIKI_SYSTEM_DATA . 'users.json')
+                    ? (json_decode(file_get_contents(WIKI_SYSTEM_DATA . 'users.json'), true)['users'] ?? []) : [];
+                echo json_encode(['success' => true, 'data' => wiki_ai_usage_report($atu_users, 7)]);
+                break;
+
+            case 'admin_ai_pause':
+                // "Pause all AI users" (US-0027). POST paused=1|0 sets it; either way the
+                // answer is the current state. The record says who paused and when, for the
+                // banner; lifting it stamps `ai_resumed_at`, which keeps scheduled jobs from
+                // catching up on the times they missed (run_ai_agent_jobs.php).
+                if (isset($_POST['paused'])) {
+                    $aip_on     = $_POST['paused'] === '1';
+                    $aip_before = wiki_ai_paused();
+                    if ($aip_on && !$aip_before) {
+                        $aip_actor = get_current_actor();
+                        if (!wiki_setting_set('ai_pause', ['at' => date('c'), 'by' => (string)($aip_actor['name'] ?? ''),
+                                'by_uid' => $aip_actor['uid'] ?? null])) throw new Exception('Could not save the setting.');
+                    } elseif (!$aip_on && $aip_before) {
+                        if (!wiki_setting_set('ai_pause', null) || !wiki_setting_set('ai_resumed_at', date('c'))) {
+                            throw new Exception('Could not save the setting.');
+                        }
+                    }
+                    if ($aip_on !== (bool)$aip_before) {
+                        wiki_audit_log('update', 'success', ['object' => 'ai_pause', 'object_type' => 'setting',
+                            'change_type' => 'ai_pause', 'detail' => $aip_on ? 'paused' : 'resumed']);
+                    }
+                }
+                echo json_encode(['success' => true, 'paused' => wiki_ai_paused()]);
+                break;
+
+            case 'admin_ai_usage_settings':
+                // The wiki-wide daily token limit (0 = none), and today's total beside it.
+                if (isset($_POST['limit'])) {
+                    $aus_limit = max(0, (int)$_POST['limit']);
+                    $aus_before = wiki_ai_daily_limit();
+                    if (!wiki_setting_set('ai_daily_token_limit', $aus_limit)) throw new Exception('Could not save the setting.');
+                    if ($aus_before !== $aus_limit) {
+                        wiki_audit_log('update', 'success', ['object' => 'ai_daily_token_limit', 'object_type' => 'setting',
+                            'change_type' => 'ai_daily_token_limit', 'detail' => $aus_before . ' -> ' . $aus_limit]);
+                    }
+                }
+                echo json_encode(['success' => true, 'limit' => wiki_ai_daily_limit(), 'used_today' => wiki_ai_usage_used_today()]);
                 break;
 
             case 'get_ai_users_overview':
@@ -3698,6 +3781,12 @@ if (isset($_REQUEST['action'])) {
                     } else {
                         $content = $ls['content'];
                         $list_stamped = $ls['stamped'];
+                        // Track changes (a list's `track_changes`): who created and last changed
+                        // each item, by the server against the disk, like the comments above.
+                        $lt = wiki_list_track_stamp($content, is_file($file_path) ? (string)file_get_contents($file_path) : null,
+                                                    ['uid' => (int)($ls_actor['uid'] ?? 0), 'name' => (string)($ls_actor['name'] ?? '')]);
+                        $content = $lt['content'];
+                        $list_stamped = $list_stamped || $lt['stamped'];
                     }
                 }
                 // A list's groups of fields have a shape everything that reads the list relies
@@ -3878,7 +3967,8 @@ if (isset($_REQUEST['action'])) {
                 // gets Markdown, as it did before the choice existed.
                 $gc_html = ($_POST['format'] ?? '') === 'html';
                 $gc_content = wiki_gen_starter($gc_def['source_space'] . ':' . $gc_def['source_id'], $gc_def['folder'], $gc_key,
-                                               $gc_src_list['fields'], $gc_html, !empty($gc_src_list['comments']));
+                                               $gc_src_list['fields'], $gc_html, !empty($gc_src_list['comments']),
+                                               !empty($gc_src_list['tracking']));
                 if (file_put_contents($gc_abs, $gc_content) === false) throw new Exception('Could not write the template.');
                 $gc_actor = get_current_actor();
                 $gc_id = $indexer->addPage($gc_rel, $gc_actor['uid'], $gc_actor['name']);
@@ -4217,11 +4307,28 @@ if (isset($_REQUEST['action'])) {
                         if (file_exists($svg_cache)) {
                             unlink($svg_cache);
                         }
+                        // A page's chat goes with the page (page_chat.php): it is that page's
+                        // thread, and the file tree no longer lists it as a row of its own, so
+                        // left behind it would turn up as a stray thread next to nothing.
+                        // Removed as a page — index entry and FTS row — plus the transient
+                        // status files of a run in flight.
+                        $chat_rel = wiki_page_chat_sidecar($dir);   // null unless a .md page
+                        if ($chat_rel !== null && is_file($chat_rel)) {
+                            foreach (glob($chat_rel . '.ai-status.*') ?: [] as $_st) @unlink($_st);
+                            delete_recursive($chat_rel, $indexer, $base_dir, $sidx);
+                        }
                         return unlink($dir);
                     }
                     foreach (scandir($dir) as $item) {
                         if ($item == '.' || $item == '..') continue;
-                        if (!delete_recursive($dir . DIRECTORY_SEPARATOR . $item, $indexer, $base_dir, $sidx)) return false;
+                        $child = $dir . DIRECTORY_SEPARATOR . $item;
+                        // Already gone: deleted together with its page earlier in this loop
+                        // (`Plan.md` sorts before `Plan.md.uploads` and `Plan.chat` after
+                        // it). Without this, unlink() on it failed and stopped the whole
+                        // folder delete half way — a folder holding a page with attachments
+                        // could not be deleted at all.
+                        if (!file_exists($child) && !is_link($child)) continue;
+                        if (!delete_recursive($child, $indexer, $base_dir, $sidx)) return false;
                     }
                     return rmdir($dir);
                 }
@@ -4234,7 +4341,8 @@ if (isset($_REQUEST['action'])) {
                         // folder is one path: `add -A` on it stages every removal inside.
                         $actor_del = get_current_actor();
                         git_delete_commit(
-                            [$path_sanitized, $path_sanitized . '.uploads', $path_sanitized . '.svg'],
+                            array_values(array_filter([$path_sanitized, $path_sanitized . '.uploads', $path_sanitized . '.svg',
+                                wiki_page_chat_sidecar($path_sanitized)])),
                             $actor_del['name'] ?? 'Wiki',
                             (AUTHENTICATION_ENABLED && !empty($_SESSION['user']['email'])) ? $_SESSION['user']['email'] : 'wiki@localhost',
                             'Delete ' . basename(rtrim($path_sanitized, '/')));
@@ -6497,12 +6605,17 @@ if (isset($_REQUEST['action'])) {
                         'token_hint'    => $u['service_token_hint'] ?? '',
                         'spaces'        => array_key_exists('spaces', $u) ? $u['spaces'] : null,
                         'disabled'      => wiki_ai_disabled($u),
+                        'usage_today'   => wiki_ai_usage_used_today((int)($u['uid'] ?? 0)),
                         'ai_config'     => array_merge($cfg, ['api_key_set' => $has_key]),
                     ];
                 }
                 // The picker's options travel with the list, so the form needs no second
                 // request and can never offer an id the save would then refuse.
-                echo json_encode(['success' => true, 'data' => $ai_users_out, 'avatars' => wiki_ai_avatar_ids()]);
+                // Likewise the wiki's tools for the Tools tab (US-0025): name and whether it
+                // writes, in definition order — the form groups them and words them.
+                echo json_encode(['success' => true, 'data' => $ai_users_out, 'avatars' => wiki_ai_avatar_ids(),
+                    'wiki_tools' => array_map(fn($n) => ['name' => $n, 'write' => in_array($n, WIKI_AI_WRITE_TOOLS, true)],
+                                              wiki_ai_tool_names())]);
                 break;
 
             case 'admin_save_ai_user':
@@ -6561,6 +6674,8 @@ if (isset($_REQUEST['action'])) {
                             'system_prompt_page'  => trim($ai_cfg_in['system_prompt_page']  ?? $ec['system_prompt_page']  ?? ''),
                             'context_messages' => (int)( $ai_cfg_in['context_messages'] ?? $ec['context_messages'] ?? 10),
                             'max_tokens'       => (int)( $ai_cfg_in['max_tokens']       ?? $ec['max_tokens']       ?? 4096),
+                            // Tokens per day this AI may start runs within; 0 = no limit of its own.
+                            'daily_token_limit' => max(0, (int)($ai_cfg_in['daily_token_limit'] ?? $ec['daily_token_limit'] ?? 0)),
                             'temperature'      => (float)($ai_cfg_in['temperature']      ?? $ec['temperature']      ?? 0.7),
                             // Every chat mention of this AI is queued as a one-off job
                             // instead of answered inline — see post_chat_message. It says
@@ -6582,6 +6697,11 @@ if (isset($_REQUEST['action'])) {
                             'mcp_instructions'  => (array)($ai_cfg_in['mcp_instructions'] ?? $ec['mcp_instructions'] ?? []),
                             'avatar'            => $ai_avatar ?? (string)($ec['avatar'] ?? ''),
                         ];
+                        // The wiki tools it may use (US-0025). Not sent = keep what is stored,
+                        // re-judged against the role it has now; every tool = no key at all.
+                        $ai_tools = wiki_ai_tools_normalize(array_key_exists('tools', $ai_cfg_in)
+                            ? $ai_cfg_in['tools'] : ($ec['tools'] ?? null), $ai_role);
+                        if ($ai_tools !== null) $nc['tools'] = $ai_tools;
                         $u['ai_config'] = $nc;
                         $found_ai = true;
                         break;
@@ -6607,6 +6727,7 @@ if (isset($_REQUEST['action'])) {
                             'system_prompt_page'  => trim($ai_cfg_in['system_prompt_page']  ?? ''),
                             'context_messages' => (int)( $ai_cfg_in['context_messages'] ?? 10),
                             'max_tokens'       => (int)( $ai_cfg_in['max_tokens']       ?? 4096),
+                            'daily_token_limit' => max(0, (int)($ai_cfg_in['daily_token_limit'] ?? 0)),
                             'temperature'      => (float)($ai_cfg_in['temperature']      ?? 0.7),
                             'always_background' => !empty($ai_cfg_in['always_background'] ?? false),
                             'reasoning_effort'  => in_array($ai_cfg_in['reasoning_effort'] ?? '', WIKI_AI_EFFORTS, true)
@@ -6618,7 +6739,8 @@ if (isset($_REQUEST['action'])) {
                             'mcp_server_ids'   => array_values(array_filter(array_map('strval', $ai_cfg_in['mcp_server_ids'] ?? []))),
                             'mcp_instructions' => (array)($ai_cfg_in['mcp_instructions'] ?? []),
                             'avatar'           => $ai_avatar ?? '',
-                        ],
+                        ] + (($ai_tools_new = wiki_ai_tools_normalize($ai_cfg_in['tools'] ?? null, $ai_role)) !== null
+                            ? ['tools' => $ai_tools_new] : []),
                     ], $new_ai_token);
                 }
                 file_put_contents(WIKI_SYSTEM_DATA . 'users.json', json_encode($uf_sai, JSON_PRETTY_PRINT));
@@ -6912,6 +7034,34 @@ if (isset($_REQUEST['action'])) {
                 echo json_encode(['success' => true, 'id' => $job_in2['id']]);
                 break;
 
+            case 'admin_toggle_agent_job':
+                // On/off from the Scheduled Jobs list, as AI users are switched. Only the
+                // `enabled` flag changes — and, switching on, `since`, exactly as saving the
+                // form does: a job switched back on starts counting now, so it never fires
+                // for an occurrence that passed while it was off (schedule_due_at's floor).
+                $tj_file = WIKI_SYSTEM_DATA . 'agent_jobs.json';
+                $tj_id   = trim($_POST['id'] ?? '');
+                $tj_on   = ($_POST['enabled'] ?? '1') === '1';
+                if ($tj_id === '') throw new Exception('Missing id.');
+                $tj_data = file_exists($tj_file) ? (json_decode(file_get_contents($tj_file), true) ?? ['jobs' => []]) : ['jobs' => []];
+                $tj_job = null;
+                foreach ($tj_data['jobs'] as &$_tj) {
+                    if (($_tj['id'] ?? '') !== $tj_id) continue;
+                    if ($tj_on && empty($_tj['enabled'])) $_tj['since'] = date('c');
+                    $_tj['enabled'] = $tj_on;
+                    $tj_job = $_tj;
+                    break;
+                }
+                unset($_tj);
+                if ($tj_job === null) throw new Exception('Job not found.');
+                file_put_contents($tj_file, json_encode($tj_data, JSON_PRETTY_PRINT));
+                wiki_audit_log('update', 'success', ['object' => (string)($tj_job['name'] ?? $tj_id), 'object_type' => 'agent_job',
+                    'object_id' => $tj_id, 'change_type' => $tj_on ? 'agent_job_enabled' : 'agent_job_disabled']);
+                $tj_next = $tj_on ? schedule_job_next_run($tj_job, time()) : null;
+                echo json_encode(['success' => true, 'id' => $tj_id, 'enabled' => $tj_on,
+                                  'next_run' => $tj_next !== null ? date('c', $tj_next) : null]);
+                break;
+
             case 'admin_delete_agent_job':
                 $aj_file3 = WIKI_SYSTEM_DATA . 'agent_jobs.json';
                 $del_job_id = trim($_POST['id'] ?? '');
@@ -6940,6 +7090,7 @@ if (isset($_REQUEST['action'])) {
                 }
                 if (!$run_ai_user) throw new Exception('AI user not found.');
                 if (wiki_ai_disabled($run_ai_user)) throw new Exception('The AI user "' . ($run_ai_user['name'] ?? '') . '" is switched off. Switch it on in AI Users to run this job.');
+                if ($run_limit = wiki_ai_limit_block($run_ai_user)) throw new Exception(wiki_ai_limit_text($run_ai_user, $run_limit));
                 $run_safe_space = basename($run_job['space'] ?? basename(PAGES_DIR));
                 $run_space_dir2 = rtrim(PAGES_DIR, '/') . '/' . $run_safe_space;
                 if (!is_dir($run_space_dir2)) $run_space_dir2 = rtrim(PAGES_DIR, '/');

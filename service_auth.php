@@ -75,6 +75,36 @@ function wiki_ai_disabled(?array $u): bool {
 }
 
 /**
+ * "Pause all AI users" (Admin → AI Users, US-0027): null when AI may run, else the pause
+ * record — ['at' => ISO time, 'by' => name, 'by_uid' => uid]. In settings.json as
+ * `ai_pause`, so it is a runtime switch like the daily limit, not configuration.
+ *
+ * Read **fresh** every time, past wiki_settings_all()'s per-process cache: the cron runner
+ * and a detached inline reply are long-lived processes, and a run in progress asks this
+ * before each model call to stop at its next step — a cached "not paused" would let it
+ * finish. One small file read per step.
+ *
+ * Unlike wiki_ai_disabled(), each AI user's own switch is untouched by it, so lifting the
+ * pause restores exactly what was on before.
+ */
+function wiki_ai_paused(): ?array {
+    if (!function_exists('wiki_settings_all')) require_once __DIR__ . '/settings.php';
+    $p = wiki_settings_all(true)['ai_pause'] ?? null;
+    return is_array($p) && !empty($p['at']) ? $p : null;
+}
+
+/** What every route says while AI is paused — for errors, logs and the fallback of a chat notice. */
+function wiki_ai_paused_text(): string {
+    return 'AI users are paused by an administrator. No AI run starts until an administrator resumes them.';
+}
+
+/** What a run that was already in progress says when the pause stops it. */
+function wiki_ai_paused_stop_text(): string {
+    return 'Stopped: AI users were paused by an administrator while this run was in progress. '
+         . 'Anything it saved before that is kept.';
+}
+
+/**
  * Replace every plain `service_token` in users.json with its hash and hint. Idempotent and
  * cheap when there is nothing to do, so it needs no schema number — the presence of the
  * old field is the marker. Existing tokens keep working: the hash is of the same token.

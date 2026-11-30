@@ -23,6 +23,9 @@
 // - **Comments** are not a field: every item may carry `_comments` (a list's `comments: false`
 //   turns them off), read as "Name (2026-11-19 14:05): text" joined with "; " — a last
 //   "Comments" column in CSV, a <comments> element in XML.
+// - **Track changes** (`track_changes: true`): who created and last changed each item — four
+//   columns "Created", "Created by", "Modified", "Modified by" in CSV, <created> / <updated>
+//   in XML. See wiki_list_track_stamp().
 // =================================================================
 
 /**
@@ -246,6 +249,16 @@ function wiki_list_xml(array $raw, array $flat): string {
                     if (is_array($v) && array_is_list($v)) $v = implode('; ', array_map('strval', array_filter($v, 'is_scalar')));
                     $node->addChild(wiki_list_xml_tag((string)($sub['name'] ?? '')), htmlspecialchars(is_scalar($v) ? (string)$v : ''));
                 }
+            }
+        }
+        // Track changes, when the list keeps it: <created by at/> and <updated by at/>.
+        if (wiki_list_tracking_on($raw)) {
+            foreach (['created', 'updated'] as $k) {
+                $at = $raw_items[$i]['_' . $k] ?? null;
+                if (!is_string($at)) continue;
+                $one = $xml_item->addChild($k);
+                $one->addAttribute('by', (string)($raw_items[$i]['_' . $k . 'By']['name'] ?? ''));
+                $one->addAttribute('at', $at);
             }
         }
         // The item's comments, after its fields: <comments><comment id by at>text</comment>…
@@ -509,6 +522,98 @@ function wiki_list_comments_stamp(string $new_raw, ?string $old_raw, array $acto
     }
     if (!$stamped) return $keep;
     $new['nextEntryId'] = $next;
+    return ['content' => json_encode($new, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'stamped' => true];
+}
+
+// ── Track changes: who created and last changed each item ────────────────────────────────
+//
+// A list with `track_changes: true` (List properties, off by default) keeps four keys on each
+// item — `_created`, `_createdBy`, `_updated`, `_updatedBy` — the same four automatic
+// stamping keeps in a page's front matter. Like `_comments` they are not fields, and like
+// comments the **server** writes them: the browser saves a whole list, so trusting its copy
+// would let anybody date an item or put it in somebody else's name. Against the file on disk:
+//   - an item that is new (its id is not on disk) gets all four, as the actor, now;
+//   - an existing item gets `_updated` / `_updatedBy` when one of its fields' values changed —
+//     its comments do not count (a comment has its own who and when), nor does a field that
+//     was deleted, so removing a field does not mark every item as changed;
+//   - an item from before tracking was turned on gets no `_created`: nobody knows it;
+//   - every other item keeps exactly what the disk has, whatever the writer sent;
+//   - with sign-in off nobody is known, so only the times are written.
+// The disk's stamps are kept with tracking off too, so turning it off and on again neither
+// loses them nor lets them be written by hand meanwhile. Values compare as text, absent / null
+// / '' / [] alike, so a form that posts "12" for 12 or '' for nothing marks nothing.
+// Called after wiki_list_comments_stamp() by the `save` action and the AI list tools.
+
+const WIKI_LIST_TRACK_KEYS = ['_created', '_createdBy', '_updated', '_updatedBy'];
+
+/** Does this list track who created and changed its items? Off unless it says `track_changes: true`. */
+function wiki_list_tracking_on(array $list): bool {
+    return ($list['track_changes'] ?? false) === true;
+}
+
+/** A value as the change test sees it: scalars as text, empty as null, objects key-sorted. */
+function _wiki_list_track_norm($v) {
+    if ($v === null || $v === '' || $v === []) return null;
+    if (is_bool($v)) return $v ? 'true' : 'false';
+    if (is_float($v) && floor($v) == $v && abs($v) < 1e15) return (string)(int)$v;
+    if (is_scalar($v)) return (string)$v;
+    if (!is_array($v)) return null;
+    $out = array_map('_wiki_list_track_norm', $v);
+    if (!array_is_list($v)) { $out = array_filter($out, fn($x) => $x !== null); ksort($out); }
+    return $out ?: null;
+}
+
+/**
+ * @param string      $new_raw  the list being saved (comments already stamped)
+ * @param string|null $old_raw  the list on disk (null for a new file)
+ * @param array       $actor    ['uid' => int, 'name' => string]
+ * @return array  ['content' => string, 'stamped' => bool] — stamped when the content changed
+ */
+function wiki_list_track_stamp(string $new_raw, ?string $old_raw, array $actor): array {
+    $keep = ['content' => $new_raw, 'stamped' => false];
+    $new = json_decode($new_raw, true);
+    if (!is_array($new) || !is_array($new['items'] ?? null) || !is_array($new['columns'] ?? null)) return $keep;
+    $on = wiki_list_tracking_on($new);
+    $old = $old_raw !== null ? json_decode($old_raw, true) : null;
+    $before = [];
+    foreach ((is_array($old) && is_array($old['items'] ?? null) ? $old['items'] : []) as $it) {
+        if (is_array($it) && isset($it['id']) && is_scalar($it['id'])) $before[(string)$it['id']] = $it;
+    }
+    $cols = [];
+    foreach ($new['columns'] as $c) if (is_array($c) && isset($c['id']) && is_string($c['id'])) $cols[] = $c['id'];
+    // With sign-in off nobody is known: the time is recorded, the "by" left out.
+    $by  = (string)($actor['name'] ?? '') !== '' ? ['uid' => (int)($actor['uid'] ?? 0), 'name' => (string)$actor['name']] : null;
+    $now = gmdate('Y-m-d\TH:i:s\Z');
+    $touched = false;
+    foreach ($new['items'] as $n => $it) {
+        if (!is_array($it)) continue;
+        $id  = isset($it['id']) && is_scalar($it['id']) ? (string)$it['id'] : null;
+        $was = $id !== null ? ($before[$id] ?? null) : null;
+        $stamps = [];
+        if ($was !== null) {
+            foreach (WIKI_LIST_TRACK_KEYS as $k) if (array_key_exists($k, $was)) $stamps[$k] = $was[$k];
+            if ($on) {
+                foreach ($cols as $cid) {
+                    if (_wiki_list_track_norm($it[$cid] ?? null) !== _wiki_list_track_norm($was[$cid] ?? null)) {
+                        $stamps['_updated'] = $now;
+                        $stamps['_updatedBy'] = $by;
+                        if ($by === null) unset($stamps['_updatedBy']);
+                        break;
+                    }
+                }
+            }
+        } elseif ($on && $id !== null) {
+            $stamps = ['_created' => $now, '_createdBy' => $by, '_updated' => $now, '_updatedBy' => $by];
+            if ($by === null) unset($stamps['_createdBy'], $stamps['_updatedBy']);
+        }
+        foreach (WIKI_LIST_TRACK_KEYS as $k) {
+            $has = array_key_exists($k, $stamps);
+            if ($has === array_key_exists($k, $it) && (!$has || $it[$k] === $stamps[$k])) continue;
+            if ($has) $new['items'][$n][$k] = $stamps[$k]; else unset($new['items'][$n][$k]);
+            $touched = true;
+        }
+    }
+    if (!$touched) return $keep;
     return ['content' => json_encode($new, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 'stamped' => true];
 }
 

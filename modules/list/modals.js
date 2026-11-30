@@ -34,7 +34,7 @@ import { enhanceSelect } from '../core/dropdown.js';
 import { choiceOptions, choiceValues, loadTaxonomy } from './fields.js';
 import { cellText, cellParts, partsElement, loadLookupTargets, pickerOptions, titleField, normalizeList,
          groupEntries, groupSummary, ensureEntryCounter, commentEntries, commentTime, setLookupSpace,
-         commentsOn, COMMENTS } from './fields.js';
+         commentsOn, COMMENTS, trackingOn } from './fields.js';
 
 // The list the add/edit form is working on when it is not the open one (see above).
 let external = null;
@@ -82,6 +82,17 @@ export const openItemViewModal = async (itemData) => {
         row.append(el('label', '', col.name), value);
         fieldsBox.appendChild(row);
     });
+    // Who created and last changed the item, when the list tracks it and the item has a stamp.
+    if (trackingOn(data)) {
+        const line = (key, at, by) => at ? el('div', '', t(by?.name ? key : key + '-anon', { name: by?.name, time: commentTime(at) })) : null;
+        const lines = [line('list.track-created', itemData._created, itemData._createdBy),
+                       line('list.track-updated', itemData._updated, itemData._updatedBy)].filter(Boolean);
+        if (lines.length) {
+            const box = el('div', 'item-view-tracking');
+            box.append(...lines);
+            fieldsBox.appendChild(box);
+        }
+    }
     if (withComments) {
         const aside = el('aside', 'item-view-comments');
         aside.appendChild(el('h4', '', t('list.comments-title')));

@@ -27,6 +27,7 @@ const CHAT_COMMANDS = [
     { name: 'skill',     description: t('chat.cmd.skill') },
     { name: 'aiUsers',   description: t('chat.cmd.ai-users') },
     { name: 'jobs',      description: t('chat.cmd.jobs') },
+    { name: 'aiTokenUsage', description: t('chat.cmd.ai-token-usage'), editorOnly: true },
     { name: 'debug',     description: t('chat.cmd.debug'), editorOnly: true },
 ];
 // Readers can't queue jobs (the API rejects them too — this only keeps the
@@ -320,9 +321,13 @@ const buildRow = (msg, grouped) => {
 
     // The wiki's reply when a switched-off AI user is mentioned: worded here, in the
     // reader's language, rather than taken from the stored English text.
-    if (msg.notice === 'ai_disabled') {
+    if (msg.notice === 'ai_disabled' || msg.notice === 'ai_limit') {
         bubble.classList.add('chat-bubble-notice');
-        bubble.textContent = t('chat.ai-disabled-reply', { name: msg.name });
+        // ai_limit: a daily token limit stopped the run before it started (ai_usage.php),
+        // or — scope `paused` — an administrator has paused all AI users.
+        const limitKey = { user: 'chat.ai-limit-user-reply', paused: 'chat.ai-paused-reply' }[msg.notice_scope] || 'chat.ai-limit-wiki-reply';
+        bubble.textContent = msg.notice === 'ai_disabled' ? t('chat.ai-disabled-reply', { name: msg.name })
+            : t(limitKey, { name: msg.name });
         col.appendChild(bubble);
         row.appendChild(col);
         return row;
@@ -868,7 +873,7 @@ export const init = () => {
     const inputArea = textarea.closest('.chat-input-area');
     if (inputArea) _focusChip = createFocusChip(inputArea, textarea, { onExit: () => setFocus(null) });
 
-    const sendMessage = async () => {
+    const sendMessageNow = async () => {
         let text = textarea.value.trim();
         if (!text) return;
 
@@ -939,6 +944,13 @@ export const init = () => {
                 textarea.value = ''; autoResize(textarea);
                 const { showJobsOverview } = await import('../core/jobs_overview.js');
                 await showJobsOverview();
+                textarea.focus();
+                return;
+            }
+            if (cmd === '/aitokenusage') {
+                textarea.value = ''; autoResize(textarea);
+                const { showAiUsageOverview } = await import('../core/ai_usage_overview.js');
+                await showAiUsageOverview();
                 textarea.focus();
                 return;
             }
@@ -1025,6 +1037,20 @@ export const init = () => {
             closeAiModal();
             showToast(res.message || t('chat.send-failed'), 'error');
         }
+    };
+
+    // One send at a time. A send can take a while — the user list loads first, and a
+    // background AI user's job is queued before the reply comes back, with no waiting
+    // modal — and pressing Send or Enter again meanwhile posted the message twice, each
+    // copy starting its own AI run. The button was disabled only around the request itself,
+    // and Enter never looked at it.
+    let sending = false;
+    const sendMessage = async () => {
+        if (sending) return;
+        sending = true;
+        sendBtn.disabled = true;
+        try { await sendMessageNow(); }
+        finally { sending = false; sendBtn.disabled = false; }
     };
 
     sendBtn.addEventListener('click', sendMessage);

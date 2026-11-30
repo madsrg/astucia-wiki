@@ -9,7 +9,7 @@ import { icons } from '../core/icons.js';
 import { stripExt, typeIcon } from '../core/page_types.js';
 import { showToast, confirmModal, highlightMentions, externalizeLinks } from '../core/utils.js';
 import { setEditingMode } from '../page_edit/index.js';
-import { renderBrowsePane, findItemsByPath, treeEntry } from '../file_tree/index.js';
+import { renderBrowsePane, findItemsByPath, treeEntry, syncPageChatButton } from '../file_tree/index.js';
 import { renderTags } from '../tags/index.js';
 import { renderAttachments } from '../attachments/index.js';
 import { getUsers } from '../core/users.js';
@@ -17,7 +17,8 @@ import { t } from '../i18n/index.js';
 import { updateBreadcrumb, trackPageVisit, updateFavoriteBtn } from '../nav/index.js';
 import { extractHeadings, processTocTag, addHeadingIds, updateTocPanel, headingSlug } from '../toc/index.js';
 import { processWikiLinks } from '../wikilinks/index.js';
-import { cellText, cellParts, partsHtml, loadLookupTargets, normalizeList, filterMatches, setLookupSpace } from '../list/fields.js';
+import { cellText, cellParts, partsHtml, loadLookupTargets, normalizeList, filterMatches, setLookupSpace,
+         viewColumns, allItemsColumns, isTrackId } from '../list/fields.js';
 import { scopeStyles } from '../core/scoped_css.js';
 
 // ── User comment tag processing ──────────────────────────────────────────────
@@ -160,6 +161,7 @@ const applyViewFilters = (items, view, columns) => {
     return items.filter(item =>
         view.filters.every(f => {
             const col = columns.find(c => c.id === f.colId);
+            if (!col && isTrackId(f.colId)) return true;    // tracking turned off: set aside
             if (!col) return (item[f.colId] ?? '').toString().toLowerCase().includes(f.value.toLowerCase());
             return filterMatches(col, item, f.value, columns);
         })
@@ -191,7 +193,8 @@ export const processListTags = async (content) => {
             // page resolves them (fields.js) — same Space only.
             await loadLookupTargets(listData);
             const allColumns = listData.columns || [];
-            let columns = allColumns;
+            // The tracking columns too (fields.js), for a view, a name or All items that shows them.
+            let columns = viewColumns(listData);
             let items = listData.items || [];
 
             // Check if arg matches a named view (no comma = single token, try view name first)
@@ -203,7 +206,7 @@ export const processListTags = async (content) => {
             if (matchedView) {
                 columns = matchedView.columns
                     .map(cid => columns.find(c => c.id === cid)).filter(Boolean);
-                items = applyViewFilters(items, matchedView, allColumns);
+                items = applyViewFilters(items, matchedView, viewColumns(listData));
             } else if (arg) {
                 const names = arg.split(',');
                 const ordered = [];
@@ -213,7 +216,7 @@ export const processListTags = async (content) => {
                 }
                 columns = ordered;
             } else {
-                columns = columns.filter(c => c.showInListView !== false);
+                columns = allItemsColumns(listData);
             }
 
             let html = '<div class="inline-list-view"><table class="list-table"><thead><tr>';
@@ -924,6 +927,7 @@ export const loadPage = async (path, id, tags, opts = {}) => {
 
     const isMarkdownPage = !isDiagram && !isList && !isChat && !isSearch && !isJson;
     document.getElementById('page-chat-btn')?.classList.toggle('hidden', !isMarkdownPage);
+    syncPageChatButton();   // filled when the page has a chat
     // The other direction: a thread opened as a page can be shown beside its page
     // instead. Only a thread that *has* a page — a standalone one made with New → Chat
     // has no `.md` beside it, and the button's absence is how you can tell which kind

@@ -248,6 +248,37 @@ const run = async () => {
   await switchTo(true);
   lst = JSON.parse((await (await fetch('api.php?action=get&space=CRM&file=Orders.list')).json()).data);
   out += ' on=' + ('comments' in lst ? 'key' : 'nokey') + ',' + ($('#list-items-table th.list-comments-col') ? 'col' : 'nocol');
+  // Track changes: off by default; on, an edit through the form is stamped by the server
+  // and the item's view says who made it.
+  click($('#list-props-btn'));                                  await sleep(800);
+  out += ' track=' + ($('#list-props-track-on') ? ($('#list-props-track-on').checked ? 'on' : 'off') : 'none');
+  $('#list-props-track-on').checked = true;
+  click($('#list-props-save-btn'));                             await sleep(1500);
+  await m.openItemModal(1);                                     await sleep(300);
+  $('#field-col_5').value = 'Tracked note';
+  click($('#item-modal-save-btn'));                             await sleep(1500);
+  lst = JSON.parse((await (await fetch('api.php?action=get&space=CRM&file=Orders.list')).json()).data);
+  // Sign-in is off in this fixture: the time is recorded, with nobody named.
+  out += ',' + lst.track_changes + ',' + (lst.items[0]._updated ? 'at' : '-') + (lst.items[0]._updatedBy ? 'by' : '');
+  await m.openItemViewModal(state.currentListData.items.find(i => i.id === 1));  await sleep(300);
+  const trk = $('#item-view-modal-content .item-view-tracking');
+  out += ',' + (trk && /Last changed ·/.test(trk.textContent) ? 'shown' : 'hidden');
+  click($('#item-view-modal-close-btn'));                       await sleep(200);
+  // The tracking fields as columns: offered in View settings, kept in `track_columns` for
+  // All items (never in `columns`), drawn from the item's stamps, sortable.
+  click($('#view-settings-btn'));                               await sleep(500);
+  const trow = $('#view-settings-form .settings-column-row[data-col-id="_updated"]');
+  out += ' trackCol=' + (trow ? w(trow.querySelector('label').textContent.trim()) : 'none');
+  trow.querySelector('input').checked = true;
+  click($('#view-settings-save-btn'));                          await sleep(1500);
+  lst = JSON.parse((await (await fetch('api.php?action=get&space=CRM&file=Orders.list')).json()).data);
+  const tIdx = $$('#list-items-table th').findIndex(th => th.dataset.colId === '_updated');
+  out += ',' + JSON.stringify(lst.track_columns) + ',' + (lst.columns.some(c => c.id[0] === '_') ? 'infields' : 'notfields');
+  out += ',' + (tIdx >= 0 && rowOf('Ann').cells[tIdx].textContent.trim() ? 'annAt' : 'annNone');
+  out += ',' + (tIdx >= 0 && !rowOf('Bo').cells[tIdx].textContent.trim() ? 'boBlank' : 'boShown');
+  click($$('#list-items-table th')[tIdx]);                      await sleep(300);
+  click($$('#list-items-table th').find(th => th.dataset.colId === '_updated'));  await sleep(300);
+  out += ',' + w(rowOf('Ann') === $('#list-items-table tbody tr') ? 'AnnFirst' : 'AnnNotFirst');
 
   // ── {{_edit}} on a generated page in another Space ──
   const g = await import('./modules/generators/index.js');
@@ -386,6 +417,8 @@ assert_contains "  All items follows it"                   'heads=ItemId|Name|Pa
 assert_contains "  and so does the item form"              'formOrder=Name_*|Paid|Price|Notes ' "$PROBE"
 assert_contains "comments off: saved, no column, nothing deleted, none in the view" 'off=false,nocol,2,noaside ' "$PROBE"
 assert_contains "  on again: the key goes, the column is back" 'on=nokey,col ' "$PROBE"
+assert_contains "track changes: off by default; on, an edit is stamped (no name with sign-in off) and the view shows it" 'track=off,true,at,shown ' "$PROBE"
+assert_contains "the tracking fields as columns: offered, kept apart from the fields, drawn, newest first sorted down" 'trackCol=Modified,["_updated"],notfields,annAt,boBlank,AnnFirst ' "$PROBE"
 
 section '{{_edit}} on a generated page'
 assert_contains "the button is shown, labelled"             'btn=shown label=Edit_this_item ' "$PROBE"

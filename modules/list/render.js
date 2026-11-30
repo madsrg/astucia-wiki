@@ -4,7 +4,8 @@
 import { state } from '../core/state.js';
 import { taxonomyPending, loadTaxonomy } from './fields.js';
 import { cellText, cellParts, partsElement, normalizeList, loadLookupTargets, lookupsPending,
-         setLookupSpace, filterMatches, sortValue, commentEntries, commentsOn, COMMENTS } from './fields.js';
+         setLookupSpace, filterMatches, sortValue, commentEntries, commentsOn, COMMENTS,
+         viewColumns, allItemsColumns, isTrackId } from './fields.js';
 import { icons } from '../core/icons.js';
 import { t } from '../i18n/index.js';
 
@@ -16,9 +17,12 @@ export const getFilteredItems = () => {
     if (!view?.filters?.length) return data.items;
     // Matched against what the field *shows*, so a lookup filters on its titles, not its ids
     // — except a Number, which may compare (filterMatches in fields.js).
+    const cols = viewColumns(data);
     return data.items.filter(item =>
         view.filters.every(f => {
-            const col = data.columns.find(c => c.id === f.colId);
+            const col = cols.find(c => c.id === f.colId);
+            // A tracking column while tracking is off: set aside, not matched against nothing.
+            if (!col && isTrackId(f.colId)) return true;
             if (!col) return (item[f.colId] ?? '').toString().toLowerCase().includes(f.value.toLowerCase());
             return filterMatches(col, item, f.value, data.columns);
         })
@@ -31,17 +35,18 @@ export const getActiveColumns = () => {
     if (activeViewId) {
         const view = (data.views || []).find(v => v.id === activeViewId);
         if (view?.columns?.length) {
-            return view.columns.map(id => data.columns.find(c => c.id === id)).filter(Boolean);
+            const cols = viewColumns(data);
+            return view.columns.map(id => cols.find(c => c.id === id)).filter(Boolean);
         }
     }
-    return data.columns.filter(c => c.showInListView !== false);
+    return allItemsColumns(data);
 };
 
 export const sortListItems = () => {
     const { colId, direction } = state.sortState;
     if (!colId) return;
 
-    const col = state.currentListData.columns.find(c => c.id === colId);
+    const col = viewColumns(state.currentListData).find(c => c.id === colId);
     if (!col) return;
 
     const cols = state.currentListData.columns;

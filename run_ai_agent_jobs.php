@@ -79,7 +79,14 @@ echo date('c') . " [agent-jobs] " . ($is_scheduler
 foreach (($is_scheduler ? $jobs : []) as $idx => &$job) {
     if (empty($job['enabled'])) continue;
 
-    if (!schedule_job_is_due($job, $now)) {
+    // "Pause all AI users" (US-0027): a time that passed during the pause is not caught
+    // up when it is lifted — lifting it stamps `ai_resumed_at`, which raises the floor of
+    // the due-check exactly as switching one job back on raises its own `since`.
+    $due_job = $job;
+    if ($_resumed = (int)strtotime((string)wiki_setting('ai_resumed_at', ''))) {
+        $due_job['since'] = date('c', max((int)strtotime((string)($job['since'] ?? '')), $_resumed));
+    }
+    if (!schedule_job_is_due($due_job, $now)) {
         echo date('c') . " [agent-jobs] Skipping '{$job['name']}' (not due).\n";
         continue;
     }
@@ -103,6 +110,12 @@ foreach (($is_scheduler ? $jobs : []) as $idx => &$job) {
     // it — and it is skipped quietly rather than failed, so nothing piles up meanwhile.
     if (wiki_ai_disabled($ai_user)) {
         echo date('c') . " [agent-jobs] AI user '" . ($ai_user['name'] ?? '?') . "' is switched off; skipping job '{$job_name}'.\n";
+        continue;
+    }
+    // Over a daily token limit: skipped like a switched-off AI, not failed, and not marked
+    // as run — so a daily job that missed its time runs once the day (and the count) turns.
+    if ($_limit = wiki_ai_limit_block($ai_user)) {
+        echo date('c') . " [agent-jobs] Skipping job '{$job_name}': " . wiki_ai_limit_text($ai_user, $_limit) . "\n";
         continue;
     }
 
@@ -227,7 +240,12 @@ foreach ($oneoff_orphans as $orphan) {
 
 // Claim this tick's batch in one locked pass, so a second runner (or the web
 // side) can never hand out the same job twice.
-$oneoff_batch = agent_job_queue_mutate(function (array &$jobs) {
+// While AI is paused (US-0027) nothing is claimed: queued jobs stay queued, untouched, and
+// run once the pause is lifted. The heartbeat above still runs, so the web side does not
+// take a paused runner for a dead one and abandon the queue.
+$oneoff_paused = wiki_ai_paused() !== null;
+if ($oneoff_paused) echo date('c') . " [agent-jobs] AI users are paused; leaving the one-off queue as it is.\n";
+$oneoff_batch = $oneoff_paused ? [] : agent_job_queue_mutate(function (array &$jobs) {
     $take = [];
     foreach ($jobs as &$j) {
         if (count($take) >= AGENT_JOB_MAX_PER_RUN) break;
@@ -249,6 +267,24 @@ echo date('c') . " [agent-jobs] One-off queue: " . count($oneoff_batch) . " star
 foreach ($oneoff_batch as $oj) {
     $oj_id = $oj['id'] ?? 'unknown';
     echo date('c') . " [agent-jobs] Running one-off job {$oj_id} for " . ($oj['requested_by']['name'] ?? '?') . ".\n";
+
+    // Paused while this tick's batch was being worked through: the jobs not yet started go
+    // back in the queue unchanged, to run when the pause is lifted (US-0027).
+    if (wiki_ai_paused()) {
+        agent_job_queue_mutate(function (array &$jobs) use ($oj_id) {
+            foreach ($jobs as &$j) {
+                if (($j['id'] ?? '') === $oj_id && ($j['state'] ?? '') === 'running') {
+                    $j['state'] = 'queued';
+                    unset($j['started_at']);
+                }
+            }
+            unset($j);
+            return null;
+        });
+        agent_job_announce(['state' => 'queued'] + $oj);
+        echo date('c') . " [agent-jobs] AI users were paused; one-off job {$oj_id} is back in the queue.\n";
+        continue;
+    }
 
     // Re-read users.json per job: it may have changed since this tick started.
     $oj_users = is_file($users_file)

@@ -225,6 +225,10 @@ function wiki_gen_field_keys(array $columns, ?array &$warnings = null): array {
     return $keymap;
 }
 
+/** The keys every row has besides its fields — what the unknown-field warning does not count. */
+const WIKI_GEN_BUILTIN_KEYS = ['_row', '_title', '_source', '_edit', '_add', '_comments', '_comment_form',
+                               '_created', '_createdBy', '_updated', '_updatedBy'];
+
 function wiki_gen_rows(array $list, string $source_dir, array $source): array {
     $warnings = [];
     $flat  = wiki_list_flatten($list, $source_dir);
@@ -330,6 +334,10 @@ function wiki_gen_rows(array $list, string $source_dir, array $source): array {
     // is (WikiTplMarkup); the page view shows it only to someone who may edit the list.
     $edit_list  = (int)($source['id'] ?? 0);
     $comments_allowed = wiki_list_comments_on($list);
+    // Track changes (lists.php): {{_created}} / {{_updated}} the time as comments print it,
+    // {{_createdBy}} / {{_updatedBy}} the name — each null when unknown or when the list does
+    // not track changes, so {{#_updated}}…{{/_updated}} shows nothing then.
+    $tracking = wiki_list_tracking_on($list);
 
     $entry_ctx = function (array $col, array $subkeys, array $entry): array {
         $out = [];
@@ -391,6 +399,12 @@ function wiki_gen_rows(array $list, string $source_dir, array $source): array {
             }
         }
         $ctx['_comments'] = $comments_ctx($raw_items[$i][WIKI_LIST_COMMENTS] ?? null);
+        foreach (['_created', '_updated'] as $tk) {
+            $at = $tracking ? ($raw_items[$i][$tk] ?? null) : null;
+            $by = $tracking ? ($raw_items[$i][$tk . 'By']['name'] ?? null) : null;
+            $ctx[$tk]        = is_string($at) && $at !== '' ? wiki_list_comment_time($at) : null;
+            $ctx[$tk . 'By'] = is_string($by) && $by !== '' ? $by : null;
+        }
         // {{_comment_form}}: a box to add a comment to the row's item, from the generated page
         // (modules/generators/edit_item.js fills it in, for people who may edit the list). Not
         // for a list that has turned comments off.
@@ -626,7 +640,7 @@ function _wiki_gen_render(string $space, int $template_id, ?array $owner, $index
     if (count($data['rows']) > WIKI_GEN_MAX_ROWS) {
         return $base + ['status' => 'error', 'error' => 'too_many_rows', 'detail' => (string)count($data['rows'])];
     }
-    $known = array_merge($data['keys'], ['_row', '_title', '_source', '_edit', '_add', '_comments', '_comment_form']);
+    $known = array_merge($data['keys'], WIKI_GEN_BUILTIN_KEYS);
     $unknown = array_values(array_diff(array_merge(wiki_tpl_names($body_tree), wiki_tpl_names($name_tree)), $known));
     if ($unknown) $warnings[] = ['warning' => 'unknown_field', 'detail' => implode(', ', $unknown)];
 
@@ -1489,7 +1503,7 @@ function wiki_gen_preview(string $space, int $id, ?int $row, ?array $acl): array
     $ctx = $data['rows'][$rid];
     $warnings = $data['warnings'];
     $unknown = array_values(array_diff(array_merge(wiki_tpl_names($body_tree), wiki_tpl_names($name_tree)),
-                                       array_merge($data['keys'], ['_row', '_title', '_source', '_edit', '_add', '_comments', '_comment_form'])));
+                                       array_merge($data['keys'], WIKI_GEN_BUILTIN_KEYS)));
     if ($unknown) $warnings[] = ['warning' => 'unknown_field', 'detail' => implode(', ', $unknown)];
     wiki_tpl_take_warnings();
     $body = wiki_tpl_render($body_tree, $ctx, ['escape' => $html ? 'html' : 'markdown']);
@@ -1555,7 +1569,8 @@ function wiki_gen_sources(?array $acl, int $max = 500): array {
                 $fields[] = $field;
             }
             $out[] = ['space' => $space, 'id' => (int)$pid, 'path' => $rel, 'title' => basename($rel, '.list'),
-                      'fields' => $fields, 'rows' => count($list['items'] ?? []), 'comments' => wiki_list_comments_on($list)];
+                      'fields' => $fields, 'rows' => count($list['items'] ?? []), 'comments' => wiki_list_comments_on($list),
+                      'tracking' => wiki_list_tracking_on($list)];
             if (count($out) >= $max) return $out;
         }
     }
@@ -1568,14 +1583,20 @@ function wiki_gen_sources(?array $acl, int $max = 500): array {
  * the first render already says something and the author edits rather than starts blank.
  */
 function wiki_gen_starter(string $source, string $folder, string $filename_key, array $fields, bool $html = false,
-                          bool $comments = false): string {
-    $body = $html ? wiki_gen_starter_html($fields, $comments) : wiki_gen_starter_md($fields, $comments);
+                          bool $comments = false, bool $tracking = false): string {
+    $body = $html ? wiki_gen_starter_html($fields, $comments, $tracking) : wiki_gen_starter_md($fields, $comments, $tracking);
     $updates = [];
     if ($html) $updates['format'] = 'html';
     $updates += ['generator_source' => $source, 'generator_folder' => $folder];
     if ($filename_key !== '') $updates['generator_filename'] = '{{' . $filename_key . '}}';
     return wiki_fm_set($body, $updates);
 }
+
+/** The starters' line saying who created and last changed the item (a list tracking changes). */
+const WIKI_GEN_STARTER_TRACKING_MD = '{{#_created}}_Created{{#_createdBy}} by {{_createdBy}}{{/_createdBy}} · {{_created}}_{{/_created}}'
+    . '{{#_updated}} — _Last changed{{#_updatedBy}} by {{_updatedBy}}{{/_updatedBy}} · {{_updated}}_{{/_updated}}';
+const WIKI_GEN_STARTER_TRACKING_HTML = '{{#_created}}Created{{#_createdBy}} by {{_createdBy}}{{/_createdBy}} · {{_created}}{{/_created}}'
+    . '{{#_updated}} — Last changed{{#_updatedBy}} by {{_updatedBy}}{{/_updatedBy}} · {{_updated}}{{/_updated}}';
 
 /**
  * The Markdown starter: a table of the plain fields (the Title is the heading, with the edit
@@ -1587,7 +1608,7 @@ function wiki_gen_starter(string $source, string $folder, string $filename_key, 
  * when the list takes comments, the item's comments. Field names are text the list's authors
  * wrote: `|` would end a table cell, and braces must not become placeholders.
  */
-function wiki_gen_starter_md(array $fields, bool $comments = false): string {
+function wiki_gen_starter_md(array $fields, bool $comments = false, bool $tracking = false): string {
     $label = fn(string $s) => strtr($s, ['|' => '\\|', '{' => '&#123;', '}' => '&#125;']);
     $carded = [];
     foreach ($fields as $f) {
@@ -1613,6 +1634,8 @@ function wiki_gen_starter_md(array $fields, bool $comments = false): string {
         $table .= '| **' . $label((string)$f['name']) . "** | {{{$key}}} |\n";
     }
     $body = "# {{_title}} {{_edit}}\n\n" . ($table !== '' ? "| | |\n|---|---|\n" . $table : '');
+    // A list that tracks changes: who created and last changed the item, below its fields.
+    if ($tracking) $body .= "\n" . WIKI_GEN_STARTER_TRACKING_MD . "\n";
     $logs = $comments ? "\n## Comments\n\n{{#_comments}}\n- **{{name}}** · {{at}} — {{text}}\n{{/_comments}}\n\n{{_comment_form}}\n" : '';
     return $body . $sections . $logs . "\n";
 }
@@ -1659,7 +1682,7 @@ CSS;
  * list's authors wrote, so they are escaped here like any value (braces too: a name like
  * "{{x}}" must not become a placeholder).
  */
-function wiki_gen_starter_html(array $fields, bool $comments = false): string {
+function wiki_gen_starter_html(array $fields, bool $comments = false, bool $tracking = false): string {
     $label = fn(string $s) => strtr(htmlspecialchars($s, ENT_QUOTES), ['{' => '&#123;', '}' => '&#125;']);
     $rows = fn(array $subs, string $indent) => implode('', array_map(fn($sf) =>
         "$indent<dt>" . $label($sf['name']) . "</dt><dd>{{" . $sf['key'] . "}}</dd>\n", $subs));
@@ -1691,6 +1714,7 @@ function wiki_gen_starter_html(array $fields, bool $comments = false): string {
         $out .= "    <dt>" . $label($f['name']) . "</dt><dd>{{" . $f['key'] . "}}</dd>\n";
     }
     $out .= "  </dl>\n";
+    if ($tracking) $out .= "  <p class=\"wk-muted\">" . WIKI_GEN_STARTER_TRACKING_HTML . "</p>\n";
     foreach ($several as $f) {
         // A lookup's card is headed by what the lookup shows (`_text` — "(deleted #12)" for an
         // item since removed) and the linked item's own {{_edit}} (a link icon), its Title not
