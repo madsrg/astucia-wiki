@@ -13,7 +13,7 @@ every page is a file on disk, so a backup is an archive of one directory.
 **Content** — Markdown pages with **Mermaid** and draw.io diagrams · structured lists and
 JSON data pages · **YAML front matter** · page and diagram templates · attachments, and
 **files libraries** with subfolders, drag-and-drop upload and Open / Download · **paste a
-screenshot straight into a page** · copy buttons on code blocks · wikilinks and transclusion · full-text search with saved searches · a knowledge
+screenshot or drag images straight into a page**, at the size you choose · copy buttons on code blocks · wikilinks and transclusion · full-text search with saved searches · a knowledge
 graph · **Wiki Pulse**: your mentions, your comments and each Space's broken links, stale
 and empty pages in one place · a **Help** dialog with every keyboard shortcut (Alt+H) ·
 optional git version history.
@@ -99,7 +99,7 @@ docker run -d \
     --restart=always \
     -p 8080:80 \
     -v /srv/astucia-wiki/data:/data \
-    madsrotwitt/astucia-wiki:2026.11.6
+    madsrotwitt/astucia-wiki:2026.11.7
 ```
 
 Open <http://localhost:8080>. A fresh install creates a Space called **Main** with a start
@@ -125,7 +125,7 @@ docker run -d \
     -p 8080:80 \
     -v /srv/astucia-wiki/data:/data \
     --env-file /srv/astucia-wiki/wiki.env \
-    madsrotwitt/astucia-wiki:2026.11.6
+    madsrotwitt/astucia-wiki:2026.11.7
 ```
 
 Docker parses that file itself, not a shell: **do not quote values** (`APP_TITLE=My Wiki`, not
@@ -135,7 +135,7 @@ value. Back the file up separately from the data volume; it may hold mail creden
 ## Podman
 
 The same image runs under Podman — name the registry in full,
-`docker.io/madsrotwitt/astucia-wiki:2026.11.6`. For a rootless install with a host
+`docker.io/madsrotwitt/astucia-wiki:2026.11.7`. For a rootless install with a host
 directory, add `--userns=keep-id:uid=82,gid=82 --user 0` so your files stay yours. The
 repository ships a ready-made Quadlet unit, `docker/astucia-wiki.container`, for running it
 as a systemd service with `podman auto-update`; see *With Podman* in `DOCKER.md`.
