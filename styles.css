@@ -1040,6 +1040,13 @@ body {
     font-size: 0.78rem; opacity: 0.8; margin-top: 0.15rem;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+/* An error's body is the reason, one per line (a share that failed for two people names
+   both), so it keeps its line breaks and gets more room than an announcement. */
+/* Dragging an image over a Markdown page (modules/page_edit/drop_image.js): where it will go. */
+.image-drop-target { outline: 2px dashed var(--accent-blue); outline-offset: 4px; background-color: rgba(49, 130, 206, 0.04); }
+.image-drop-names { margin: 0 0 0.75rem; padding-left: 1.2rem; font-size: 0.85rem; word-break: break-all; }
+.image-drop-dims { display: flex; gap: 1rem; flex-wrap: wrap; }
+.sticky-toast-error .sticky-toast-body { white-space: pre-line; -webkit-line-clamp: 6; }
 .sticky-toast-link {
     margin-top: 0.4rem; padding: 0; background: none; border: none;
     color: #90cdf4; font-family: inherit; font-size: 0.78rem; font-weight: 600;

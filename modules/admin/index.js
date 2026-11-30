@@ -1484,7 +1484,9 @@ const loadErrorLogContent = async (filename) => {
     const tbody = document.createElement('tbody');
     result.data.forEach(e => {
         const tr = document.createElement('tr');
-        tr.innerHTML = `<td style="white-space:nowrap">${e.time}</td><td>${e.page}</td><td>${e.actor}</td><td>${e.ip}</td><td>${e.message}</td>`;
+        // Escaped: the lines come from browsers (any signed-in user's client errors) and from
+        // email providers' refusals — outside text, never markup in an administrator's panel.
+        tr.innerHTML = `<td style="white-space:nowrap">${escHtml(e.time)}</td><td>${escHtml(e.page)}</td><td>${escHtml(e.actor)}</td><td>${escHtml(e.ip)}</td><td>${escHtml(e.message)}</td>`;
         tbody.appendChild(tr);
     });
     table.appendChild(tbody);

@@ -60,9 +60,13 @@ if ($uri === '/emails') {                      // Resend
 if (strpos($uri, '/v3/mail/send') === 0) {
     if ($bad) { http_response_code(401); echo json_encode(['errors' => [['message' => 'The provided authorization grant is invalid, expired, or revoked']]]); }
     else      { http_response_code(202); }
-} else {
-    if ($bad) { http_response_code(401); echo 'Forbidden'; }
-    else      { echo json_encode(['id' => '<x@mg>', 'message' => 'Queued. Thank you.']); }
+} else {                                       // Mailgun
+    // As the real service does: a request whose form fields did not arrive is refused. The
+    // first version of this stand-in accepted anything, and every Mailgun email went out
+    // empty for a release (curl option order) with this suite green.
+    if ($bad)                    { http_response_code(401); echo 'Forbidden'; }
+    elseif (empty($_POST['from'])) { http_response_code(400); echo json_encode(['message' => 'from parameter is missing']); }
+    else                         { echo json_encode(['id' => '<x@mg>', 'message' => 'Queued. Thank you.']); }
 }
 return true;
 PHP
@@ -141,6 +145,9 @@ assert_contains "a refused key"      'Forbidden' "$r"
 r=$(post_as "$AD" 'api.php?action=admin_mail_test' "provider=mailgun&api_key=key-good&domain=mail.example.com&from_email=wiki@mail.example.com&to=me@example.com")
 assert_contains "a good one"         '"success":true' "$r"
 assert_contains "to the domain's messages" '/v3/mail.example.com/messages' "$(tail -1 "$MAIL_DIR/calls")"
+assert_contains "  with its fields: from"    'from=Astucia+Wiki+%3Cwiki%40mail.example.com%3E' "$(tail -1 "$MAIL_DIR/calls")"
+assert_contains "  to"                      'to=me%40example.com' "$(tail -1 "$MAIL_DIR/calls")"
+assert_contains "  and a subject"           'subject=' "$(tail -1 "$MAIL_DIR/calls")"
 r=$(post_as "$AD" 'api.php?action=admin_mail_test' "provider=mailgun&api_key=key-good&domain=not a domain&from_email=wiki@mail.example.com&to=me@example.com")
 assert_contains "a domain is checked" '"missing":"domain"' "$r"
 
@@ -203,6 +210,33 @@ n=$(calls)
 post_as "$AD" 'api.php?action=admin_send_test_email' '' > /dev/null
 assert_contains "and mail goes through config.php's key" 'Bearer SG.fromconfig' "$(tail -1 "$MAIL_DIR/calls")"
 cp "$WIKI_ROOT/config.bak" "$WIKI_APP/config.php"; recompile
+
+section "a failed send says why — in the error log and to the sender"
+fixture_users '{"users":[
+  {"uid":1,"sub":"s1","name":"Admin","role":"admin","auth":"oidc","email":"admin@example.com"},
+  {"uid":4,"sub":"s4","name":"Bea","role":"editor","auth":"oidc","email":"bea@example.com"},
+  {"uid":5,"sub":"s5","name":"Cy","role":"editor","auth":"oidc","email":"cy@example.com","notifyEmail":"cy-at-example"}]}'
+fixture_page 'Main/Doc.md' '# Doc'
+post_as "$AD" 'api.php?action=admin_mail_save' "provider=mailgun&api_key=key-bad&domain=mail.example.com&from_email=wiki@mail.example.com&from_name=Wiki" > /dev/null
+ERRLOG="$WIKI_ROOT/logs/wiki_errors_$(date +%F).log"
+rm -f "$ERRLOG"
+r=$(post_as "$AD" 'api.php?action=share_page&space=Main' 'path=Doc.md&subject=Hello&to=everyone&message=hi')
+assert_contains "Share reports every failure (everyone includes the sender)" '"sent":0,"failed":3' "$r"
+assert_contains "  Bea's, with Mailgun's own reason" '{"name":"Bea","error":"HTTP 401: Forbidden"}' "$r"
+assert_contains "  Cy's: a bad address, refused before asking Mailgun" '{"name":"Cy","error":"Not a valid email address: cy-at-example"}' "$r"
+assert_not_contains "  addresses are not sent back to the browser" 'bea@example.com' "$r"
+log=$(cat "$ERRLOG" 2>/dev/null)
+assert_contains "the error log has the refusal"   'Email to bea@example.com not sent via Mailgun — HTTP 401: Forbidden (subject: "Hello")' "$log"
+assert_contains "  and the bad address"           'Email to cy-at-example not sent via Mailgun — Not a valid email address' "$log"
+assert_contains "  in the Error Log tab's format" ' | email | Admin | ' "$log"
+assert_not_contains "  never the API key"          'key-bad' "$log"
+r=$(get_as "$AD" "api.php?action=admin_get_error_log_content&file=wiki_errors_$(date +%F).log")
+assert_contains "the Error Log tab lists it"      'not sent via Mailgun' "$r"
+post_as "$AD" 'api.php?action=admin_mail_save' "provider=mailgun&api_key=key-good&domain=mail.example.com&from_email=wiki@mail.example.com&from_name=Wiki" > /dev/null
+rm -f "$ERRLOG"
+r=$(post_as "$AD" 'api.php?action=share_page&space=Main' 'path=Doc.md&subject=Hello&to=%5B4%5D&message=hi')
+assert_contains "control: a good key sends"       '"sent":1,"failed":0,"errors":[]' "$r"
+assert_file_missing "  and logs nothing"          "$ERRLOG"
 
 section "removing"
 r=$(post_as "$AD" 'api.php?action=admin_mail_remove' '')

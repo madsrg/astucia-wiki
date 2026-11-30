@@ -151,10 +151,49 @@ function mail_from_email(): string {
     return wiki_mail_config()['from_email'];
 }
 
+/**
+ * Send one email through the configuration in force. A refusal is written to the wiki's error
+ * log (Admin → Error Log) with the provider's own reason, and kept for wiki_mail_last_error()
+ * so the caller can show it — a bare false used to be all anyone got, and "1 recipient failed"
+ * left the reason only in the provider's dashboard.
+ */
 function send_email(string $to, string $to_name, string $subject, string $html_body): bool {
     $cfg = wiki_mail_config();
-    if ($cfg['source'] === '') return false;
-    return wiki_mail_send($cfg, $to, $to_name, $subject, $html_body)['ok'];
+    // Not configured is a setting, not a failure: the reason is kept for the caller but not
+    // logged, or a wiki without email would log every notification it skips.
+    if ($cfg['source'] === '') { $GLOBALS['_wiki_mail_last_error'] = 'Email is not configured.'; return false; }
+    // Checked here rather than left to the provider: a person with no address is the
+    // commonest single failure, and every provider words its refusal differently.
+    if (!filter_var(trim($to), FILTER_VALIDATE_EMAIL)) {
+        return _wiki_mail_failed($to, $subject, $to === '' ? 'The recipient has no email address.'
+                                                           : 'Not a valid email address: ' . $to, $cfg['provider']);
+    }
+    $res = wiki_mail_send($cfg, $to, $to_name, $subject, $html_body);
+    if (!$res['ok']) return _wiki_mail_failed($to, $subject, (string)$res['error'], $cfg['provider']);
+    $GLOBALS['_wiki_mail_last_error'] = '';
+    return true;
+}
+
+/** Why the last send_email() in this request failed ('' when it succeeded). */
+function wiki_mail_last_error(): string {
+    return (string)($GLOBALS['_wiki_mail_last_error'] ?? '');
+}
+
+/** Record a failed send: the reason for the caller, and a line in the error log. Never the key. */
+function _wiki_mail_failed(string $to, string $subject, string $error, string $provider): bool {
+    $GLOBALS['_wiki_mail_last_error'] = $error;
+    if (!defined('LOG_DIR') || !LOG_DIR) return false;
+    $dir = rtrim(LOG_DIR, '/') . '/';
+    if (!is_dir($dir)) @mkdir($dir, 0755, true);
+    $via = WIKI_MAIL_NAMES[$provider] ?? '';
+    // The same line format as the browser's errors (api.php write_wiki_error), so the
+    // Error Log tab shows both: time | page | user | ip | message.
+    $msg = 'Email to ' . ($to !== '' ? $to : '(no address)') . ' not sent' . ($via !== '' ? " via {$via}" : '')
+         . ' — ' . $error . ' (subject: "' . mb_substr($subject, 0, 120) . '")';
+    $line = date('Y-m-d H:i:s') . ' | email | ' . ($_SESSION['user']['name'] ?? '') . ' | '
+          . ($_SERVER['REMOTE_ADDR'] ?? '') . ' | ' . str_replace(["\r", "\n"], ' ', $msg);
+    @file_put_contents($dir . 'wiki_errors_' . date('Y-m-d') . '.log', $line . "\n", FILE_APPEND | LOCK_EX);
+    return false;
 }
 
 /**
@@ -190,10 +229,12 @@ function wiki_mail_send(array $cfg, string $to, string $to_name, string $subject
         case 'mailgun':
             $base = $relay !== '' ? $relay : ($cfg['region'] === 'eu' ? 'https://api.eu.mailgun.net' : 'https://api.mailgun.net');
             $url = $base . '/v3/' . rawurlencode($cfg['domain']) . '/messages';
-            $headers = [];
             $auth = 'api:' . $cfg['api_key'];
-            $body = ['from' => $from, 'to' => $to_name !== '' ? "{$to_name} <{$to}>" : $to,
-                     'subject' => $subject, 'html' => $html_body];
+            // Form-encoded as a string, not a PHP array (which curl sends as multipart): a string
+            // body cannot be emptied by option order — see the curl_setopt_array() below.
+            $headers = ['Content-Type: application/x-www-form-urlencoded'];
+            $body = http_build_query(['from' => $from, 'to' => $to_name !== '' ? "{$to_name} <{$to}>" : $to,
+                                      'subject' => $subject, 'html' => $html_body]);
             break;
         case 'postmark':
             // A *server* token; "outbound" is the transactional stream every server has.
@@ -219,9 +260,12 @@ function wiki_mail_send(array $cfg, string $to, string $to_name, string $subject
             return ['ok' => false, 'error' => 'Unknown provider.'];
     }
     $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers]);
+    // CURLOPT_POST must come BEFORE CURLOPT_POSTFIELDS. Set after it, it reset the body that
+    // curl had prepared, and Mailgun received a request with no fields at all ("HTTP 400:
+    // from parameter is missing") — every Mailgun email failed from v2026.11.5 to v2026.11.6.
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers,
+                            CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15]);
     if ($auth !== null) curl_setopt($ch, CURLOPT_USERPWD, $auth);
-    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 15]);
     $raw    = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $cerr   = curl_error($ch);

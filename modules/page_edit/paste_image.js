@@ -16,7 +16,8 @@
 import { state } from '../core/state.js';
 import { showToast } from '../core/utils.js';
 import { insertMarkdown } from './editor.js';
-import { isHtmlPage, image as htmlImage } from './html_insert.js';
+import { isHtmlPage } from './html_insert.js';
+import { askSize, imageMarkup } from './image_insert.js';
 import { renderAttachments } from '../attachments/index.js';
 import { t } from '../i18n/index.js';
 
@@ -52,11 +53,14 @@ const clipboardImages = (dt) => {
     return out;
 };
 
-// Named "image" on the way out; the server settles a collision into image2, image3 … and
-// reports back which one it wrote.
-const uploadPasted = async (file, pagePath, space) => {
+/**
+ * Upload an image as an attachment of `pagePath`, never replacing one: the server settles a
+ * collision into name2, name3 … and reports the name it wrote (`filename`), which is what
+ * the link must use. Shared with drag-and-drop (drop_image.js).
+ */
+export const uploadImageAttachment = async (file, name, pagePath, space) => {
     const form = new FormData();
-    form.append('file', file, 'image.' + extFor(file));
+    form.append('file', file, name);
     form.append('page_path', pagePath);
     form.append('no_overwrite', '1');
     const spaceQs = space ? `&space=${encodeURIComponent(space)}` : '';
@@ -77,12 +81,19 @@ const handlePaste = async (e) => {
     const pagePath = state.currentPagePath;
     const space    = state.currentSpace;
     const spaceQs  = space ? `&space=${encodeURIComponent(space)}` : '';
+    const editor   = e.target;
+
+    // The size first, as Insert → Image and a drop ask it — before the upload, so Cancel
+    // leaves nothing behind in .uploads/.
+    const size = await askSize(images, { names: false });
+    if (!size) { editor.focus(); return; }
 
     showToast(t('img.pasting'));
     for (const file of images) {
         let result;
         try {
-            result = await uploadPasted(file, pagePath, space);
+            // A clipboard bitmap has no name of its own: "image" plus its type's extension.
+            result = await uploadImageAttachment(file, 'image.' + extFor(file), pagePath, space);
         } catch {
             result = { success: false };
         }
@@ -95,8 +106,8 @@ const handlePaste = async (e) => {
         const name = result.filename;
         const path = `${pagePath}.uploads/${name}`;
         const src = `getfile.php?path=${encodeURIComponent(path)}${spaceQs}`;
-        if (isHtmlPage()) htmlImage(src, name);
-        else insertMarkdown(`![${name}](${src})`);
+        editor.focus();   // the size dialog had it; the link goes back at the caret
+        insertMarkdown(imageMarkup(src, name, size.w, size.h, isHtmlPage()));
     }
     showToast(t('img.uploaded'), 'success');
     renderAttachments();

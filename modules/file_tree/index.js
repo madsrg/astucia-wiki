@@ -154,6 +154,18 @@ export const findItemsByPath = (path) => {
     return currentItems;
 };
 
+/** Whether a folder exists in the loaded tree — findItemsByPath() answers [] for a folder
+ *  that is gone and for one that is merely empty, so it cannot tell. */
+const folderExists = (path) => {
+    let items = state.fullFileTree;
+    for (const part of (path || '').split('/').filter(Boolean)) {
+        const found = (items || []).find(i => i.type === 'folder' && i.name === part);
+        if (!found) return false;
+        items = found.children || [];
+    }
+    return true;
+};
+
 // Where the browse pane currently is. Kept because a file dropped on the pane's empty
 // space belongs in the folder being browsed, and only this function is told which.
 let _browsePath = '';
@@ -336,10 +348,22 @@ export const refreshFileTree = async () => {
     const fileNavigator = document.getElementById('file-navigator');
     const result = await api.call('list');
     if (result.success) {
+        // The tree is rebuilt from scratch, so the folders the reader had open and the mark
+        // on the open page are taken across it. Only the background poll used to do this;
+        // every other caller (a save, a rename, a page chat, a tag) collapsed the tree.
+        const expanded = getExpandedFolders();
         state.fullFileTree = result.data;
         fileNavigator.innerHTML = '';
         renderTree(state.fullFileTree, fileNavigator, { cap: true });
-        renderBrowsePane(state.fullFileTree, '');
+        restoreExpandedFolders(expanded);
+        if (state.currentPagePath) revealAndSelectFile(state.currentPagePath);
+        // Redrawn where the reader was browsing, not at the root: a refresh comes from any
+        // change in the Space — a push for a page someone else saved, a tag, a poll — and
+        // resetting it here sent the folder pane back to the top while a page in a folder
+        // was open. A folder that has gone since falls back to the nearest one still there.
+        let browseAt = _browsePath;
+        while (browseAt && !folderExists(browseAt)) browseAt = browseAt.includes('/') ? browseAt.slice(0, browseAt.lastIndexOf('/')) : '';
+        renderBrowsePane(findItemsByPath(browseAt), browseAt);
         if (_onGenerateTagCloud) _onGenerateTagCloud();
         // Tags travel in the tree, so a refresh is how this browser learns of a tag change
         // made in another one. Announced rather than imported: modules/tags already imports
@@ -393,10 +417,7 @@ export const startTreePolling = (space) => {
         // would otherwise be missed until some later, unrelated change.
         const stamp = `${res.mtime || 0}:${res.size ?? ''}`;
         if (_lastTreeStamp && stamp !== _lastTreeStamp) {
-            const expanded = getExpandedFolders();
-            await refreshFileTree();
-            restoreExpandedFolders(expanded);
-            revealAndSelectFile(state.currentPagePath);
+            await refreshFileTree();   // keeps the open folders and the selection itself
         }
         _lastTreeStamp = stamp;
     };

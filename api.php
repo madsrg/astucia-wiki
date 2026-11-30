@@ -4156,15 +4156,18 @@ if (isset($_REQUEST['action'])) {
                 $sh_body         = "<p><strong>{$sh_sender_html}</strong> shared a page with you on <strong>{$sh_app_html}</strong>.</p>"
                                  . $sh_msg_html;
 
-                $sh_sent = 0; $sh_failed = 0;
+                $sh_sent = 0; $sh_failed = 0; $sh_errors = [];
                 foreach ($sh_recipients as $sh_r) {
                     if (send_email(wiki_user_notify_email($sh_r), $sh_r['name'] ?? '', $sh_subject, $sh_body)) {
                         $sh_sent++;
                     } else {
                         $sh_failed++;
+                        // Who, and the provider's own reason (also in the error log) — the
+                        // sender is told why, not only how many. Names, not addresses.
+                        $sh_errors[] = ['name' => (string)($sh_r['name'] ?? ''), 'error' => wiki_mail_last_error()];
                     }
                 }
-                echo json_encode(['success' => true, 'sent' => $sh_sent, 'failed' => $sh_failed]);
+                echo json_encode(['success' => true, 'sent' => $sh_sent, 'failed' => $sh_failed, 'errors' => $sh_errors]);
                 break;
 
             case 'create_file':

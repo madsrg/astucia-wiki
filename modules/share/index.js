@@ -3,7 +3,7 @@
 // or <https://www.gnu.org/licenses/>. Distributed WITHOUT ANY WARRANTY.
 import { api } from '../core/api.js';
 import { state } from '../core/state.js';
-import { showToast } from '../core/utils.js';
+import { showToast, showStickyToast } from '../core/utils.js';
 import { t } from '../i18n/index.js';
 
 let _users = [];              // all human non-self users, fetched once
@@ -210,9 +210,16 @@ const _send = async () => {
         message,
     }, 'POST');
 
-    if (res.success) {
-        showToast(t('share.sent', { n: res.sent ?? 0 }), 'success');
-        if (res.failed > 0) showToast(t('share.partial-fail', { n: res.failed }), 'error');
+    if (!res.success) { showToast(res.message || t('share.failed'), 'error'); return; }
+    if (res.sent > 0) showToast(t('share.sent', { n: res.sent }), 'success');
+    // Sticky, with each recipient's reason: a provider's refusal ("HTTP 400: from parameter is
+    // missing") is too long for a three-second toast, and it is what the sender has to act on.
+    if (res.failed > 0) {
+        showStickyToast({
+            type:  'error',
+            title: t('share.partial-fail', { n: res.failed }),
+            body:  (res.errors || []).map(e => t('share.fail-reason', { name: e.name || '?', reason: e.error || '?' })).join('\n'),
+        });
     }
 };
 

@@ -115,19 +115,39 @@ setTimeout(async () => {
 
       // Twice, because the second is where a client that makes the name up itself parts
       // company with the file that is actually on disk.
+      // Each paste asks for the size first (image_insert.js). The first is left blank — the
+      // original size, a plain Markdown image — the second gets a width.
+      const modal = () => !document.getElementById('confirm-modal').classList.contains('hidden');
       const mark1 = ta.value.length;
       const p1 = paste(ta, imageClipboard('FIRST-PASTE'));
+      await sleep(400);
+      const asked1 = modal();
+      const listed = document.querySelectorAll('#confirm-modal .image-drop-names li').length;
+      document.getElementById('confirm-modal-ok').click();
       await sleep(2500);
       const first = ta.value.slice(mark1);
 
       const mark2 = ta.value.length;
       const p2 = paste(ta, imageClipboard('SECOND-PASTE'));
+      await sleep(400);
+      document.getElementById('drop-image-width').value = '250';
+      document.getElementById('confirm-modal-ok').click();
       await sleep(2500);
       const second = ta.value.slice(mark2);
+
+      // Cancel: nothing uploaded, nothing inserted, the caret back in the editor.
+      const mark3 = ta.value.length;
+      paste(ta, imageClipboard('CANCELLED-PASTE'));
+      await sleep(400);
+      document.getElementById('confirm-modal-cancel').click();
+      await sleep(1500);
+      const cancelled = ta.value.length === mark3 && document.activeElement === ta;
 
       document.title = 'PROBE'
         + ' editing=' + editing
         + ' prevented=' + p1 + '/' + p2
+        + ' asked=' + asked1 + ' listed=' + listed
+        + ' cancelled=' + cancelled
         + ' first=' + JSON.stringify(first)
         + ' second=' + JSON.stringify(second)
         + ' dirty=' + !document.getElementById('save-btn').disabled
@@ -143,6 +163,7 @@ setTimeout(async () => {
       // Ordinary text: the browser pastes it and this module never sees a file.
       const beforeText = ta.value;
       const pText = paste(ta, textClipboard('just words'));
+      const textAsked = !document.getElementById('confirm-modal').classList.contains('hidden');
 
       // An image pasted somewhere that is not the editor. A chat composer or a dialog's
       // input is somebody else's paste, and uploading into the open page from one would
@@ -156,6 +177,7 @@ setTimeout(async () => {
       document.title = 'PROBE'
         + ' textPrevented=' + pText
         + ' textUntouched=' + (ta.value === beforeText)
+        + ' textAsked=' + textAsked
         + ' foreignPrevented=' + pForeign;
       return;
     }
@@ -202,17 +224,22 @@ section 'a pasted bitmap is uploaded and linked'
 load Notes.md paste
 assert_not_contains "the probe ran without throwing" 'fatal' "$PROBE"
 assert_contains "the native paste is suppressed" 'prevented=true/true' "$PROBE"
+assert_contains "the size is asked first, listing no made-up name" 'asked=true listed=0' "$PROBE"
 assert_contains "the first paste links image.png" \
     'first="![image.png](getfile.php?path=Notes.md.uploads%2Fimage.png&space=Main)"' "$PROBE"
 assert_file_exists "and the file is on disk" "$UP/image.png"
 assert_eq "with the pasted bytes" 'FIRST-PASTE' "$(cat "$UP/image.png" 2>/dev/null)"
 
 section 'the second paste links the name the server actually used'
-assert_contains "image2.png, not a repeat of image.png" \
-    'second="![image2.png](getfile.php?path=Notes.md.uploads%2Fimage2.png&space=Main)"' "$PROBE"
+assert_contains "image2.png, not a repeat of image.png — with the width it was given" \
+    'second="<img src=\"getfile.php?path=Notes.md.uploads%2Fimage2.png&amp;space=Main\" alt=\"image2.png\" width=\"250\">"' "$PROBE"
 assert_file_exists "which exists" "$UP/image2.png"
 assert_eq "holding the second image"   'SECOND-PASTE' "$(cat "$UP/image2.png" 2>/dev/null)"
 assert_eq "the first is still intact"  'FIRST-PASTE'  "$(cat "$UP/image.png" 2>/dev/null)"
+
+section 'Cancel'
+assert_contains "inserts nothing and gives the editor back" 'cancelled=true' "$PROBE"
+assert_file_missing "  and uploads nothing" "$UP/image3.png"
 
 section 'and the editor is left in the state an edit leaves it'
 assert_contains "the page is marked unsaved" 'dirty=true' "$PROBE"
@@ -223,6 +250,7 @@ load Notes.md ignore
 assert_not_contains "the probe ran without throwing" 'fatal' "$PROBE"
 assert_contains "a text paste is not intercepted"    'textPrevented=false' "$PROBE"
 assert_contains "  and the browser still pastes it"  'textUntouched=true'  "$PROBE"
+assert_contains "  without asking for a size"        'textAsked=false'    "$PROBE"
 assert_contains "an image outside the editor is ignored" 'foreignPrevented=false' "$PROBE"
 # Neither of those may have uploaded anything: the page still has exactly the two images
 # the first probe pasted.

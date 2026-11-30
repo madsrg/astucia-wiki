@@ -6,6 +6,47 @@ Versions follow [CalVer](https://calver.org/) — `YYYY.M.MICRO`.
 
 ## [Unreleased]
 
+## [2026.11.7] — 2026-11-30
+
+### Added
+- **Drag images onto a page.** Drop one or more images from your desktop onto a Markdown
+  page. You are asked for a width and height first, as with Insert → Image (leave them blank
+  for the original size; one answer for all the images in the drop). In edit mode the images
+  go where the cursor is; in read mode they are added to the end of the page and saved.
+  Each image becomes an attachment of the page under its own name — a second `photo.png`
+  becomes `photo2.png` instead of replacing the first. Cancel uploads nothing. A drop next
+  to the text while editing is refused instead of opening the image in the browser and
+  losing the edit. Not offered to readers, in read-only Spaces or on generated pages.
+- **A pasted image asks for its size too.** Pasting an image into the editor now asks for a
+  width and height first, the same as Insert → Image and dragging. Leave them blank for the
+  original size; Cancel pastes and uploads nothing.
+- **API accounts and AI users can download attachments.** `getfile.php` accepts a service
+  token (`Authorization: Bearer wk_…`), as the REST API and MCP server do, with the same
+  Space restrictions. A script could read a page but not the images on it.
+
+### Fixed
+- **The sidebar keeps its place when pages change.** Whenever a page in the Space was created,
+  renamed, deleted or tagged — by you or by anyone else — the sidebar's Folder view jumped
+  back to the top of the Space, and the Tree view collapsed every open folder and lost the
+  mark on the open page. Both now stay where they were; a folder you were browsing that was
+  deleted falls back to its parent.
+- **Files under a dot-folder are no longer served.** `getfile.php?path=.git/config` returned the
+  content repository's git configuration — including a remote URL with credentials, if it had
+  one — to anyone signed in, or to anyone when sign-in is off. Any path with a part starting
+  with a dot is now refused.
+- **Email through Mailgun works again.** Since v2026.11.5 every email sent through Mailgun —
+  shared pages, the daily digest, sign-in codes, notifications, the setup wizard's test —
+  was refused with "HTTP 400: from parameter is missing", because the request reached
+  Mailgun without its fields. SendGrid, Postmark, Brevo and Resend were not affected.
+- **A failed email says why.** Every email the wiki could not send is now recorded in
+  Admin → Error Log, with the recipient, the subject and the email service's own reason.
+  Sharing a page names each recipient it failed for and the reason, in a notification that
+  stays until it is closed, instead of only counting them. An address that is not valid is
+  refused before the email service is asked. Sharing that fails altogether now says so;
+  before, nothing appeared.
+- **The Error Log shows its entries as text.** A logged message containing HTML was inserted
+  into the admin panel as markup.
+
 ## [2026.11.6] — 2026-11-30
 
 ### Added

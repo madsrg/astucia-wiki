@@ -13,19 +13,33 @@ require_once 'remember_me.php';
 session_start();
 wiki_remember_restore();
 
-// If authentication is enabled and no user is in the session, deny access.
+// Who is asking: the signed-in person, or — with no session — an AI user's or API account's
+// service token (`Authorization: Bearer wk_…`). A token can already read and write every page
+// it may reach through api.php and mcp.php; refusing it the same pages' attachments protected
+// nothing and left a script unable to fetch an image it could see linked. A switched-off AI
+// user's token is refused by resolve_service_token_auth() itself.
+$token_actor = null;
 if (AUTHENTICATION_ENABLED && !isset($_SESSION['user'])) {
-    header("HTTP/1.1 401 Unauthorized");
-    echo "Authentication Required";
-    exit;
+    $token_actor = resolve_service_token_auth();
+    if (!$token_actor) {
+        header("HTTP/1.1 401 Unauthorized");
+        echo "Authentication Required";
+        exit;
+    }
+    // "Pause all AI users" holds here as it does in api.php.
+    if (!empty($token_actor['is_ai']) && wiki_ai_paused()) {
+        header("HTTP/1.1 503 Service Unavailable");
+        echo wiki_ai_paused_text();
+        exit;
+    }
 }
 
-// Which Spaces this reader may see. Only session users reach this file — a service token
-// carries no session and is refused above — so the actor is always the session user, and
-// the role lookup matches get_current_role()'s session branch in api.php. With
-// authentication off there is one local user and no restriction to apply.
+// Which Spaces this reader may see — the same rule as api.php: the session user's grant, or
+// the token's own. With authentication off there is one local user and no restriction.
 $allowed_spaces = AUTHENTICATION_ENABLED
-    ? actor_spaces_filter($_SESSION['user']['role'] ?? 'reader', null)
+    ? ($token_actor
+        ? actor_spaces_filter($token_actor['role'] ?? 'reader', $token_actor)
+        : actor_spaces_filter($_SESSION['user']['role'] ?? 'reader', null))
     : null;
 
 function deny_403() {
@@ -77,6 +91,14 @@ if (isset($_GET['path'])) {
     //    Bravo without ever naming it. Checking the parameter alone would leave that open.
     if (!wiki_space_allowed($allowed_spaces, wiki_path_space($real_file_path))) {
         deny_403();
+    }
+
+    // 6. No dot-folder or dot-file anywhere below the base. Step 1 refuses a dot-prefixed
+    //    *Space*, but `path=.git/config` with no Space — or inside a Space that is its own
+    //    repository — served git's internals, remote URLs with credentials included. Nothing
+    //    the wiki serves lives under a dot-name (attachments are `Page.md.uploads/`).
+    foreach (explode(DIRECTORY_SEPARATOR, substr($real_file_path, strlen($base_prefix))) as $seg) {
+        if ($seg !== '' && $seg[0] === '.') deny_403();
     }
 
     if (is_file($real_file_path)) {
