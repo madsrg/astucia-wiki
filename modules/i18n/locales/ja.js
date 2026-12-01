@@ -608,6 +608,8 @@ export default {
     'admin.ai.tool.wiki_related_pages': "あるページに関連するページを探す",
     'admin.ai.tool.wiki_content_health': "リンク切れ、古いページ、空のページを報告",
     'admin.ai.tool.wiki_get_taxonomy': "分類体系を読む",
+    'admin.ai.tool.wiki_ai_usage': "1 日ごとの AI トークン使用量と上限を読む",
+    'admin.ai.tool.wiki_ai_jobs': "スケジュールされたジョブ、キュー、ジョブランナーの状態を読む",
     'admin.ai.tool.wiki_add_tags': "ページにタグを追加",
     'admin.ai.tool.wiki_set_tags': "ページのタグを置き換え",
     'admin.ai.tool.wiki_list_people': "人の名前を一覧表示（メンションのため）",

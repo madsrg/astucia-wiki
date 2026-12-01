@@ -76,8 +76,19 @@ echo date('c') . " [agent-jobs] " . ($is_scheduler
 // No early exit when there are no scheduled jobs: the one-off /aiJob queue is
 // drained further down and must still be serviced.
 
+// A run that cannot be recorded would be repeated on every tick (scheduled_jobs_unwritable()),
+// so with the jobs file unwritable no scheduled job is started at all, and the log says why.
+if ($is_scheduler && $jobs && ($_unwritable = scheduled_jobs_unwritable())) {
+    echo date('c') . " [agent-jobs] ERROR: {$_unwritable}. Scheduled jobs are not run, because their"
+       . " runs could not be recorded and would repeat on every tick. Run this script as the web-server user.\n";
+    $is_scheduler = false;
+}
+
 foreach (($is_scheduler ? $jobs : []) as $idx => &$job) {
-    if (empty($job['enabled'])) continue;
+    // As it is now, not as it was when the tick began: earlier jobs in this tick may have
+    // taken minutes, and meanwhile this one may have been switched off, edited or deleted.
+    $job = scheduled_job_current((string)($job['id'] ?? ''));
+    if ($job === null || empty($job['enabled'])) continue;
 
     // "Pause all AI users" (US-0027): a time that passed during the pause is not caught
     // up when it is lifted — lifting it stamps `ai_resumed_at`, which raises the floor of
@@ -135,7 +146,13 @@ foreach (($is_scheduler ? $jobs : []) as $idx => &$job) {
     // Run
     $indexer = new PageIndexer($space_dir);
     agent_job_touch_heartbeat();
-    $result  = run_agent_job($job, $ai_user, $indexer, $space_dir, 'agent_job_touch_heartbeat');
+    // A job that throws is recorded as failed and the tick carries on: uncaught, it ended the
+    // process, and with it the record of every job that had already run in this tick.
+    try {
+        $result = run_agent_job($job, $ai_user, $indexer, $space_dir, 'agent_job_touch_heartbeat');
+    } catch (\Throwable $e) {
+        $result = ['reply' => null, 'error' => 'Job crashed: ' . $e->getMessage(), 'debug' => ''];
+    }
     $run_ts  = date('c');
     $status  = $result['error'] ? 'error' : 'ok';
 
@@ -170,16 +187,21 @@ foreach (($is_scheduler ? $jobs : []) as $idx => &$job) {
         send_email(ADMIN_EMAIL, 'Admin', $subj, $body);
     }
 
-    // Update job metadata
-    $job['last_run']      = $run_ts;
-    $job['last_status']   = $status;
-    $job['last_log_file'] = $log_file;
+    // Recorded now, for this job alone, on the file as it is now — not on the copy read when
+    // the tick began, which is minutes stale by the time several jobs have run (agent_jobs.php).
+    scheduled_job_update((string)($job['id'] ?? ''), [
+        'last_run' => $run_ts, 'last_status' => $status, 'last_log_file' => $log_file,
+    ]);
+    if (empty($GLOBALS['_scheduled_jobs_write_ok'])) {
+        // Stop here: the run is not recorded, so every later job — and this one, on the next
+        // tick — would be run again without a record either. (A job deleted while it ran is
+        // simply not found, which is fine and does not land here.)
+        echo date('c') . " [agent-jobs] ERROR: could not write agent_jobs.json to record the run of"
+           . " '{$job_name}'. Stopping scheduled jobs for this tick.\n";
+        break;
+    }
 }
 unset($job);
-
-// Save updated jobs
-$jobs_data['jobs'] = $jobs;
-file_put_contents($jobs_file, json_encode($jobs_data, JSON_PRETTY_PRINT));
 
 // =============================================================================
 // One-off jobs (/aiJob from the chat prompt) — see agent_jobs.php

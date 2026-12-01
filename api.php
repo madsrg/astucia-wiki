@@ -6995,8 +6995,6 @@ if (isset($_REQUEST['action'])) {
                 break;
 
             case 'admin_save_agent_job':
-                $aj_file2 = WIKI_SYSTEM_DATA . 'agent_jobs.json';
-                $aj_data2 = file_exists($aj_file2) ? (json_decode(file_get_contents($aj_file2), true) ?? ['jobs' => []]) : ['jobs' => []];
                 $job_id2  = trim($_POST['id'] ?? '');
                 $sched_raw = trim($_POST['schedule'] ?? '{}');
                 $sched_obj = schedule_normalize(json_decode($sched_raw, true));
@@ -7011,6 +7009,9 @@ if (isset($_REQUEST['action'])) {
                 ];
                 if (!$job_in2['name'])   throw new Exception('Job name is required.');
                 if (!$job_in2['prompt']) throw new Exception('Prompt is required.');
+                // Under the scheduled-jobs lock, on the file as it is now: the runner records
+                // "Last run" as each job finishes, and this must not write over it.
+                $found2 = scheduled_jobs_mutate(function (array &$aj_data2) use (&$job_in2, $job_id2, $sched_obj) {
                 if ($job_id2) {
                     $found2 = false;
                     foreach ($aj_data2['jobs'] as &$_j2) {
@@ -7027,13 +7028,14 @@ if (isset($_REQUEST['action'])) {
                         }
                     }
                     unset($_j2);
-                    if (!$found2) throw new Exception('Job not found.');
-                } else {
-                    $job_in2['last_run'] = null; $job_in2['last_status'] = null; $job_in2['last_log_page'] = null;
-                    $job_in2['since'] = date('c');
-                    $aj_data2['jobs'][] = $job_in2;
+                    return $found2;
                 }
-                file_put_contents($aj_file2, json_encode($aj_data2, JSON_PRETTY_PRINT));
+                $job_in2['last_run'] = null; $job_in2['last_status'] = null; $job_in2['last_log_page'] = null;
+                $job_in2['since'] = date('c');
+                $aj_data2['jobs'][] = $job_in2;
+                return true;
+                });
+                if (!$found2) throw new Exception('Job not found.');
                 echo json_encode(['success' => true, 'id' => $job_in2['id']]);
                 break;
 
@@ -7042,22 +7044,19 @@ if (isset($_REQUEST['action'])) {
                 // `enabled` flag changes — and, switching on, `since`, exactly as saving the
                 // form does: a job switched back on starts counting now, so it never fires
                 // for an occurrence that passed while it was off (schedule_due_at's floor).
-                $tj_file = WIKI_SYSTEM_DATA . 'agent_jobs.json';
                 $tj_id   = trim($_POST['id'] ?? '');
                 $tj_on   = ($_POST['enabled'] ?? '1') === '1';
                 if ($tj_id === '') throw new Exception('Missing id.');
-                $tj_data = file_exists($tj_file) ? (json_decode(file_get_contents($tj_file), true) ?? ['jobs' => []]) : ['jobs' => []];
-                $tj_job = null;
-                foreach ($tj_data['jobs'] as &$_tj) {
-                    if (($_tj['id'] ?? '') !== $tj_id) continue;
-                    if ($tj_on && empty($_tj['enabled'])) $_tj['since'] = date('c');
-                    $_tj['enabled'] = $tj_on;
-                    $tj_job = $_tj;
-                    break;
-                }
-                unset($_tj);
+                $tj_job = scheduled_jobs_mutate(function (array &$tj_data) use ($tj_id, $tj_on) {
+                    foreach ($tj_data['jobs'] as &$_tj) {
+                        if (($_tj['id'] ?? '') !== $tj_id) continue;
+                        if ($tj_on && empty($_tj['enabled'])) $_tj['since'] = date('c');
+                        $_tj['enabled'] = $tj_on;
+                        return $_tj;
+                    }
+                    return null;
+                });
                 if ($tj_job === null) throw new Exception('Job not found.');
-                file_put_contents($tj_file, json_encode($tj_data, JSON_PRETTY_PRINT));
                 wiki_audit_log('update', 'success', ['object' => (string)($tj_job['name'] ?? $tj_id), 'object_type' => 'agent_job',
                     'object_id' => $tj_id, 'change_type' => $tj_on ? 'agent_job_enabled' : 'agent_job_disabled']);
                 $tj_next = $tj_on ? schedule_job_next_run($tj_job, time()) : null;
@@ -7066,12 +7065,11 @@ if (isset($_REQUEST['action'])) {
                 break;
 
             case 'admin_delete_agent_job':
-                $aj_file3 = WIKI_SYSTEM_DATA . 'agent_jobs.json';
                 $del_job_id = trim($_POST['id'] ?? '');
                 if (!$del_job_id) throw new Exception('Missing id.');
-                $aj_data3 = file_exists($aj_file3) ? (json_decode(file_get_contents($aj_file3), true) ?? ['jobs' => []]) : ['jobs' => []];
-                $aj_data3['jobs'] = array_values(array_filter($aj_data3['jobs'], fn($j) => $j['id'] !== $del_job_id));
-                file_put_contents($aj_file3, json_encode($aj_data3, JSON_PRETTY_PRINT));
+                scheduled_jobs_mutate(function (array &$aj_data3) use ($del_job_id) {
+                    $aj_data3['jobs'] = array_values(array_filter($aj_data3['jobs'], fn($j) => ($j['id'] ?? '') !== $del_job_id));
+                });
                 echo json_encode(['success' => true]);
                 break;
 
@@ -7145,19 +7143,10 @@ if (isset($_REQUEST['action'])) {
                              . '<p><strong>Log file:</strong> <code>' . htmlspecialchars($log_file2) . '</code></p>';
                     send_email(ADMIN_EMAIL, 'Admin', $rj_subj, $rj_body);
                 }
-                // Re-read jobs before updating: we detached, so another request may
-                // have edited agent_jobs.json in the meantime.
-                $aj_data4 = file_exists($aj_file4) ? (json_decode(file_get_contents($aj_file4), true) ?? ['jobs' => []]) : ['jobs' => []];
-                foreach ($aj_data4['jobs'] as &$_uj) {
-                    if (($_uj['id'] ?? '') === $run_job_id) {
-                        $_uj['last_run']      = $run_ts;
-                        $_uj['last_status']   = $run_status;
-                        $_uj['last_log_file'] = $log_file2;
-                        break;
-                    }
-                }
-                unset($_uj);
-                file_put_contents($aj_file4, json_encode($aj_data4, JSON_PRETTY_PRINT));
+                // Under the lock, on the file as it is now: we detached, so the runner or another
+                // request may have written agent_jobs.json in the meantime.
+                scheduled_job_update($run_job_id, ['last_run' => $run_ts, 'last_status' => $run_status,
+                                                   'last_log_file' => $log_file2]);
                 file_put_contents($run_status_file, json_encode([
                     'state'       => $run_status,
                     'started_at'  => $run_started_at,

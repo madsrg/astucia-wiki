@@ -1708,6 +1708,8 @@ export default {
     'admin.ai.tool.wiki_related_pages': "Find sider, der hænger sammen med en side",
     'admin.ai.tool.wiki_content_health': "Rapportér døde links, forældede og tomme sider",
     'admin.ai.tool.wiki_get_taxonomy': "Læs taksonomien",
+    'admin.ai.tool.wiki_ai_usage': "Læs AI-tokenforbrug pr. dag og grænserne",
+    'admin.ai.tool.wiki_ai_jobs': "Læs de planlagte job, køen og jobkørerens tilstand",
     'admin.ai.tool.wiki_add_tags': "Tilføj tags til en side",
     'admin.ai.tool.wiki_set_tags': "Erstat en sides tags",
     'admin.ai.tool.wiki_list_people': "Vis personers navne for at kunne omtale dem",

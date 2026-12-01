@@ -1720,6 +1720,8 @@ export default {
     'admin.ai.tool.wiki_related_pages': "Trouver les pages liées à une page",
     'admin.ai.tool.wiki_content_health': "Signaler les liens cassés, les pages obsolètes et vides",
     'admin.ai.tool.wiki_get_taxonomy': "Lire la taxonomie",
+    'admin.ai.tool.wiki_ai_usage': "Lire l'utilisation quotidienne des jetons d'IA et les limites",
+    'admin.ai.tool.wiki_ai_jobs': "Lire les tâches planifiées, la file et l'état de l'exécuteur",
     'admin.ai.tool.wiki_add_tags': "Ajouter des étiquettes à une page",
     'admin.ai.tool.wiki_set_tags': "Remplacer les étiquettes d'une page",
     'admin.ai.tool.wiki_list_people': "Lister les noms des personnes, pour les mentionner",

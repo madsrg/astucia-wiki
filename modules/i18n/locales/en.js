@@ -608,6 +608,8 @@ export default {
     'admin.ai.tool.wiki_related_pages': "Find pages related to a page",
     'admin.ai.tool.wiki_content_health': "Report broken links, stale and empty pages",
     'admin.ai.tool.wiki_get_taxonomy': "Read the taxonomy",
+    'admin.ai.tool.wiki_ai_usage': "Read AI token usage per day and the limits",
+    'admin.ai.tool.wiki_ai_jobs': "Read the scheduled jobs, the queue and the runner's state",
     'admin.ai.tool.wiki_add_tags': "Add tags to a page",
     'admin.ai.tool.wiki_set_tags': "Replace a page's tags",
     'admin.ai.tool.wiki_list_people': "List people's names, to mention them",

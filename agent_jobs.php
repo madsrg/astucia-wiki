@@ -106,6 +106,73 @@ function agent_job_queue_mutate(callable $fn) {
     }
 }
 
+/**
+ * Locked read-modify-write of the *scheduled* jobs file (agent_jobs.json) — the twin of
+ * agent_job_queue_mutate(). `$fn(array &$data)` gets the whole document and may change it;
+ * its return value is passed back. Written to a temp file and renamed, so a reader never sees
+ * half a file.
+ *
+ * Every writer goes through this. The cron runner used to read the file when a tick began,
+ * run every due job — minutes, one after another — and then write its copy back whole, so
+ * anything written meanwhile (a Run now's "Last run", a switch on the list, a saved edit, a
+ * delete) was lost; and a job that threw ended the process before that write, so the jobs that
+ * had run in the tick lost theirs. The runner now records each job as it finishes, through here.
+ */
+function scheduled_jobs_mutate(callable $fn) {
+    $file = WIKI_SYSTEM_DATA . 'agent_jobs.json';
+    $lock = @fopen($file . '.lock', 'c');
+    if ($lock) flock($lock, LOCK_EX);
+    try {
+        $data = is_file($file) ? (json_decode((string)file_get_contents($file), true) ?: []) : [];
+        if (!isset($data['jobs']) || !is_array($data['jobs'])) $data['jobs'] = [];
+        $ret = $fn($data);
+        $tmp = $file . '.tmp' . getmypid();
+        $GLOBALS['_scheduled_jobs_write_ok'] = @file_put_contents($tmp, json_encode($data, JSON_PRETTY_PRINT)) !== false
+            && @rename($tmp, $file);
+        if (!$GLOBALS['_scheduled_jobs_write_ok']) @unlink($tmp);
+        return $ret;
+    } finally {
+        if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
+    }
+}
+
+/** One scheduled job as it is on disk now, or null when it no longer exists. */
+function scheduled_job_current(string $id): ?array {
+    $file = WIKI_SYSTEM_DATA . 'agent_jobs.json';
+    $data = is_file($file) ? (json_decode((string)file_get_contents($file), true) ?: []) : [];
+    foreach ($data['jobs'] ?? [] as $j) if (($j['id'] ?? '') === $id) return $j;
+    return null;
+}
+
+/** Set fields on one scheduled job, if it still exists. Returns whether it did — false too
+ *  when the file could not be written. */
+function scheduled_job_update(string $id, array $fields): bool {
+    $found = (bool)scheduled_jobs_mutate(function (array &$data) use ($id, $fields) {
+        foreach ($data['jobs'] as &$j) {
+            if (($j['id'] ?? '') === $id) { $j = array_merge($j, $fields); return true; }
+        }
+        return false;
+    });
+    return $found && !empty($GLOBALS['_scheduled_jobs_write_ok']);
+}
+
+/**
+ * Why the runner cannot record a scheduled job's run, or null when it can. A run it cannot
+ * record is a run it will repeat: "Last run" is the floor of the due-check, so a daily job whose
+ * Last run is never saved is due again on every tick for a day — and each repeat is an LLM call.
+ * The usual cause is cron running the runner as another user than the web server, which owns
+ * the file (CLAUDE.md: both must run as the web-server user).
+ */
+function scheduled_jobs_unwritable(): ?string {
+    $file = WIKI_SYSTEM_DATA . 'agent_jobs.json';
+    $dir  = rtrim(WIKI_SYSTEM_DATA, '/');
+    $who  = function_exists('posix_geteuid') && function_exists('posix_getpwuid')
+        ? (posix_getpwuid(posix_geteuid())['name'] ?? (string)posix_geteuid()) : get_current_user();
+    if (!is_writable($dir))                       return "{$dir} is not writable by user \"{$who}\"";
+    if (is_file($file) && !is_writable($file))    return "{$file} is not writable by user \"{$who}\"";
+    return null;
+}
+
 // --- Heartbeat / ETA ----------------------------------------------------------
 
 // Called by the runner on every tick, so the web side can tell a scheduled

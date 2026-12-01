@@ -1837,6 +1837,8 @@ export default {
     'admin.ai.tool.wiki_related_pages': "查找与某页面相关的页面",
     'admin.ai.tool.wiki_content_health': "报告失效链接、过期页面和空页面",
     'admin.ai.tool.wiki_get_taxonomy': "读取分类体系",
+    'admin.ai.tool.wiki_ai_usage': "读取每日 AI token 用量和上限",
+    'admin.ai.tool.wiki_ai_jobs': "读取计划任务、队列和任务运行器状态",
     'admin.ai.tool.wiki_add_tags': "为页面添加标签",
     'admin.ai.tool.wiki_set_tags': "替换页面的标签",
     'admin.ai.tool.wiki_list_people': "列出人员姓名，以便提及他们",

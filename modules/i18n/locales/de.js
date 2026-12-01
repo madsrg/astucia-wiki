@@ -1720,6 +1720,8 @@ export default {
     'admin.ai.tool.wiki_related_pages': "Seiten finden, die mit einer Seite zusammenhängen",
     'admin.ai.tool.wiki_content_health': "Defekte Links, veraltete und leere Seiten melden",
     'admin.ai.tool.wiki_get_taxonomy': "Die Taxonomie lesen",
+    'admin.ai.tool.wiki_ai_usage': "KI-Token-Verbrauch pro Tag und die Limits lesen",
+    'admin.ai.tool.wiki_ai_jobs': "Geplante Jobs, Warteschlange und Zustand des Job-Runners lesen",
     'admin.ai.tool.wiki_add_tags': "Einer Seite Tags hinzufügen",
     'admin.ai.tool.wiki_set_tags': "Die Tags einer Seite ersetzen",
     'admin.ai.tool.wiki_list_people': "Namen von Personen auflisten, um sie zu erwähnen",

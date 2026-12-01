@@ -1720,6 +1720,8 @@ export default {
     'admin.ai.tool.wiki_related_pages': "Encontrar páginas relacionadas con una página",
     'admin.ai.tool.wiki_content_health': "Informar de enlaces rotos y páginas obsoletas o vacías",
     'admin.ai.tool.wiki_get_taxonomy': "Leer la taxonomía",
+    'admin.ai.tool.wiki_ai_usage': "Leer el uso diario de tokens de IA y los límites",
+    'admin.ai.tool.wiki_ai_jobs': "Leer los trabajos programados, la cola y el estado del ejecutor",
     'admin.ai.tool.wiki_add_tags': "Añadir etiquetas a una página",
     'admin.ai.tool.wiki_set_tags': "Sustituir las etiquetas de una página",
     'admin.ai.tool.wiki_list_people': "Listar los nombres de las personas para mencionarlas",

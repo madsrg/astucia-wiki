@@ -1903,6 +1903,8 @@ export default {
     'admin.ai.tool.wiki_related_pages': "किसी पेज से जुड़े पेज खोजें",
     'admin.ai.tool.wiki_content_health': "टूटे लिंक, पुराने और खाली पेजों की रिपोर्ट दें",
     'admin.ai.tool.wiki_get_taxonomy': "टैक्सोनॉमी पढ़ें",
+    'admin.ai.tool.wiki_ai_usage': "प्रति दिन AI टोकन उपयोग और सीमाएँ पढ़ें",
+    'admin.ai.tool.wiki_ai_jobs': "निर्धारित जॉब, कतार और जॉब रनर की स्थिति पढ़ें",
     'admin.ai.tool.wiki_add_tags': "पेज में टैग जोड़ें",
     'admin.ai.tool.wiki_set_tags': "पेज के टैग बदलें",
     'admin.ai.tool.wiki_list_people': "लोगों के नाम सूचीबद्ध करें, ताकि उनका उल्लेख हो सके",

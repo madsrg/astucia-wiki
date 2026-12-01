@@ -1720,6 +1720,8 @@ export default {
     'admin.ai.tool.wiki_related_pages': "Hitta sidor som hör ihop med en sida",
     'admin.ai.tool.wiki_content_health': "Rapportera trasiga länkar, inaktuella och tomma sidor",
     'admin.ai.tool.wiki_get_taxonomy': "Läs taxonomin",
+    'admin.ai.tool.wiki_ai_usage': "Läs AI-tokenförbrukning per dag och gränserna",
+    'admin.ai.tool.wiki_ai_jobs': "Läs schemalagda jobb, kön och jobbkörarens status",
     'admin.ai.tool.wiki_add_tags': "Lägg till taggar på en sida",
     'admin.ai.tool.wiki_set_tags': "Ersätt en sidas taggar",
     'admin.ai.tool.wiki_list_people': "Lista personers namn för att kunna nämna dem",

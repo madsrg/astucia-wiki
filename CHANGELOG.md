@@ -6,6 +6,30 @@ Versions follow [CalVer](https://calver.org/) — `YYYY.M.MICRO`.
 
 ## [Unreleased]
 
+## [2026.12.1] — 2026-12-01
+
+### Added
+- **AI users can read AI usage and job status.** Two new tools: `wiki_ai_usage` gives the
+  tokens each AI user used per day (up to 31 days), the totals and the daily limits — what
+  `/aiTokenUsage` shows — and `wiki_ai_jobs` gives the scheduled jobs with their last run,
+  status and next run, the one-off queue and whether the job runner is alive. A scheduled job
+  can now write a usage or status report. Editor-role AI users only; jobs are listed only from
+  the Spaces the AI user can reach, and never with their prompts. Like every tool, they can be
+  unticked per AI user.
+
+### Fixed
+- **A scheduled job's "Last run" is no longer lost.** While the job runner worked through the
+  jobs that were due, anything else saved to the job list in the meantime was overwritten when
+  it finished: a *Run now*'s Last run, a job switched off (which then ran anyway), an edit.
+  And a job that crashed lost the Last run of every job run before it in the same round, so
+  those could run again. Each job is now recorded as it finishes, the list is re-read before
+  each job, and a crash is recorded as a failed run.
+- **A daily job no longer runs over and over.** A job whose run was not recorded counted as
+  not yet run, so it ran again on every round of the job runner — every two minutes — until a
+  token limit stopped it. Besides the fix above, the runner now refuses to start scheduled jobs
+  when it cannot save the job list (usually because cron runs it as a different user than the
+  web server), and says so in its log.
+
 ## [2026.11.7] — 2026-11-30
 
 ### Added

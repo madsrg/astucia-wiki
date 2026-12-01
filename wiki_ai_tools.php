@@ -174,6 +174,22 @@ function wiki_tool_definitions(bool $with_memory = true, bool $with_skills = fal
             ],
         ],
         [
+            'name'        => 'wiki_ai_usage',
+            'description' => 'Read how many AI tokens (input + output together) each AI user has used per day, for the last 1–31 days (default 7, today last), with the totals per day, each AI user\'s own daily limit and the wiki-wide daily limit (0 = no limit), today\'s usage against them, and whether all AI users are paused. Use it for usage and cost reports. Returns JSON. Only available when the AI user has editor role.',
+            'params'      => [
+                'type'       => 'object',
+                'properties' => [
+                    'days' => ['type' => 'integer', 'description' => 'How many days back, 1–31. Default 7.'],
+                ],
+                'required'   => [],
+            ],
+        ],
+        [
+            'name'        => 'wiki_ai_jobs',
+            'description' => 'Read the state of the AI jobs: every scheduled job in the Spaces you can reach (name, AI user, Space, on/off, schedule, last run, last status "ok"/"error", next run), the queue of one-off jobs as counts (waiting, running, and finished or failed in the last 24 hours), whether the job runner is alive (its last heartbeat) and whether AI users are paused. No prompts or messages. Use it for a status report or to check that scheduled work is running. Returns JSON. Only available when the AI user has editor role.',
+            'params'      => ['type' => 'object', 'properties' => (object)[], 'required' => []],
+        ],
+        [
             'name'        => 'wiki_get_taxonomy',
             'description' => 'Get the wiki\'s taxonomy: the one wiki-wide tree of terms that tags are chosen from. A tag is a term\'s full path, e.g. "Department/Finance". Returns the tagging mode and every term, one per line, indented by level, with its description. Folders group terms and can never be used as tags. Call this before tagging so you use existing terms rather than inventing near-duplicates; in "controlled" mode a tag that is not a term is refused.',
             'params'      => ['type' => 'object', 'properties' => (object)[], 'required' => []],
@@ -1283,6 +1299,67 @@ function _execute_ai_tool_dispatch($tool_name, $tool_input, $ai_user, $indexer, 
                 actor_spaces_filter($ai_user['role'] ?? 'reader', $ai_user),
                 ['stale_days' => (int)($tool_input['stale_days'] ?? WIKI_HEALTH_STALE_DAYS)]);
             return wiki_content_health_text($ch);
+
+        // AI usage and job state, for scheduled reports. Editors only, as /aiTokenUsage is for
+        // people (readers are refused); numbers, names and times — never a prompt or a message.
+        case 'wiki_ai_usage':
+        case 'wiki_ai_jobs':
+            if (($ai_user['role'] ?? 'reader') === 'reader') {
+                return 'Error: ' . $tool_name . ' is only available to AI users with the editor role.';
+            }
+            if ($tool_name === 'wiki_ai_usage') {
+                require_once __DIR__ . '/ai_usage.php';
+                $au_days = max(1, min(31, (int)($tool_input['days'] ?? 7)));
+                $au = wiki_ai_usage_report(wiki_all_users(), $au_days);
+                $au_today = array_map(fn($r) => ['name' => $r['name'], 'used' => end($r['days']) ?: 0, 'limit' => $r['limit']], $au['rows']);
+                $au_pause = wiki_ai_paused();
+                return json_encode([
+                    'dates'           => $au['dates'],
+                    'ai_users'        => array_map(fn($r) => ['name' => $r['name'], 'switched_off' => $r['disabled'],
+                                            'daily_limit' => $r['limit'], 'tokens_per_day' => $r['days'], 'total' => $r['total']], $au['rows']),
+                    'totals_per_day'  => $au['totals'],
+                    'wiki_daily_limit'=> $au['wiki_limit'],
+                    'today'           => ['date' => end($au['dates']), 'used' => end($au['totals']) ?: 0,
+                                          'wiki_limit' => $au['wiki_limit'], 'per_ai_user' => $au_today],
+                    'paused'          => $au_pause ? ['since' => $au_pause['at'], 'by' => $au_pause['by'] ?? ''] : false,
+                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            }
+            require_once __DIR__ . '/agent_jobs.php';
+            require_once __DIR__ . '/schedule.php';
+            $aj_acl   = actor_spaces_filter($ai_user['role'] ?? 'reader', $ai_user);
+            $aj_names = [];
+            foreach (wiki_all_users() as $u) if (!empty($u['is_ai'])) $aj_names[(int)$u['uid']] = (string)($u['name'] ?? '');
+            $aj_file  = WIKI_SYSTEM_DATA . 'agent_jobs.json';
+            $aj_all   = is_file($aj_file) ? (json_decode((string)file_get_contents($aj_file), true)['jobs'] ?? []) : [];
+            $aj_out   = [];
+            foreach ($aj_all as $j) {
+                $sp = (string)($j['space'] ?? '');
+                if ($aj_acl !== null && !in_array($sp, $aj_acl, true)) continue;   // a Space it cannot reach
+                $next = !empty($j['enabled']) ? schedule_job_next_run($j, time()) : null;
+                $aj_out[] = ['name' => (string)($j['name'] ?? ''), 'ai_user' => $aj_names[(int)($j['ai_user_uid'] ?? 0)] ?? '',
+                             'space' => $sp, 'enabled' => !empty($j['enabled']), 'schedule' => $j['schedule'] ?? null,
+                             'last_run' => $j['last_run'] ?? null, 'last_status' => $j['last_status'] ?? null,
+                             'next_run' => $next !== null ? date('c', $next) : null];
+            }
+            $aj_q = ['waiting' => 0, 'running' => 0, 'finished_24h' => 0, 'failed_24h' => 0];
+            foreach (agent_job_queue_read() as $q) {
+                $st = $q['state'] ?? '';
+                $recent = (time() - (int)strtotime((string)($q['finished_at'] ?? ''))) < 86400;
+                if ($st === 'queued') $aj_q['waiting']++;
+                elseif ($st === 'running') $aj_q['running']++;
+                elseif ($st === 'ok' && $recent) $aj_q['finished_24h']++;
+                elseif ($st === 'error' && $recent) $aj_q['failed_24h']++;
+            }
+            $aj_hb = agent_job_heartbeat();
+            $aj_pause = wiki_ai_paused();
+            return json_encode([
+                'scheduled_jobs' => $aj_out,
+                'one_off_queue'  => $aj_q,
+                'runner'         => ['last_heartbeat' => $aj_hb['last_run'] ?? null, 'stalled' => agent_job_runner_stalled(),
+                                     'interval_minutes' => defined('AGENT_JOB_RUNNER_INTERVAL_MINUTES') ? (int)AGENT_JOB_RUNNER_INTERVAL_MINUTES : null],
+                'paused'         => $aj_pause ? ['since' => $aj_pause['at'], 'by' => $aj_pause['by'] ?? ''] : false,
+                'server_time'    => date('c'),
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         case 'wiki_get_taxonomy':
             $tx_mode = wiki_tax_mode();
