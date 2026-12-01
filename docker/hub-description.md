@@ -51,8 +51,9 @@ and correct · **AI skills** — procedures an administrator writes once, in the
 Skills format, for every AI user to follow · **LLM providers** set up once and shared by every AI user, so a key lives
 in one place · avatars for AI users and people · an **MCP server** so other tools can use your wiki, and an **MCP client**
 so your AI users can use theirs · **governance**: choose which wiki tools each AI user may
-use, set **daily token limits** for all AI users and for each one, and **pause every AI user
-at once** with one switch.
+use, set **daily token limits** for all AI users and for each one, **pause every AI user
+at once** with one switch, and let an AI user read token usage and job status for
+scheduled reports.
 
 **Workflows** — "when this happens to a page, do that", set up by administrators: when a
 page is created, updated, renamed, deleted or tagged, or a front-matter field such as
@@ -99,7 +100,7 @@ docker run -d \
     --restart=always \
     -p 8080:80 \
     -v /srv/astucia-wiki/data:/data \
-    madsrotwitt/astucia-wiki:2026.11.7
+    madsrotwitt/astucia-wiki:2026.12.1
 ```
 
 Open <http://localhost:8080>. A fresh install creates a Space called **Main** with a start
@@ -125,7 +126,7 @@ docker run -d \
     -p 8080:80 \
     -v /srv/astucia-wiki/data:/data \
     --env-file /srv/astucia-wiki/wiki.env \
-    madsrotwitt/astucia-wiki:2026.11.7
+    madsrotwitt/astucia-wiki:2026.12.1
 ```
 
 Docker parses that file itself, not a shell: **do not quote values** (`APP_TITLE=My Wiki`, not
@@ -135,7 +136,7 @@ value. Back the file up separately from the data volume; it may hold mail creden
 ## Podman
 
 The same image runs under Podman — name the registry in full,
-`docker.io/madsrotwitt/astucia-wiki:2026.11.7`. For a rootless install with a host
+`docker.io/madsrotwitt/astucia-wiki:2026.12.1`. For a rootless install with a host
 directory, add `--userns=keep-id:uid=82,gid=82 --user 0` so your files stay yours. The
 repository ships a ready-made Quadlet unit, `docker/astucia-wiki.container`, for running it
 as a systemd service with `podman auto-update`; see *With Podman* in `DOCKER.md`.
