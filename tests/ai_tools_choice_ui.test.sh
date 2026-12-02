@@ -158,23 +158,23 @@ PROBE=$(grep -o '<title>PROBE[^<]*</title>' "$WIKI_ROOT/dom.html" \
 assert_not_contains "the probe ran without throwing" 'fatal' "$PROBE"
 
 section 'The Tools tab'
-assert_contains "lists every wiki tool, all ticked for an AI user that never chose" 'tools=23 checked=23' "$PROBE"
-assert_contains "  the writing ones in their own group"  'write=12'             "$PROBE"
+assert_contains "lists every wiki tool, all ticked for an AI user that never chose" 'tools=26 checked=26' "$PROBE"
+assert_contains "  the writing ones in their own group"  'write=13'             "$PROBE"
 assert_contains "  on the Tools tab"                     'visible=true'         "$PROBE"
 assert_contains "  each with its description"            'desc=[Create or overwrite a Markdown page]' "$PROBE"
 assert_contains "  one compact row each"                 'compact=true'         "$PROBE"
 
 section 'Select all / Select none'
-assert_contains "Select none on Writing unticks only the 12 writing tools" 'nonewrite=11' "$PROBE"
+assert_contains "Select none on Writing unticks only the 13 writing tools" 'nonewrite=13' "$PROBE"
 assert_contains "  then on Reading, everything"          'noneall=0'            "$PROBE"
-assert_contains "  Select all ticks each group again"    'allagain=23'          "$PROBE"
+assert_contains "  Select all ticks each group again"    'allagain=26'          "$PROBE"
 
 section 'Saving'
-assert_contains "unticked tools are left out of what is stored" 'saved=21 nowrite=true nosearch=true' "$PROBE"
+assert_contains "unticked tools are left out of what is stored" 'saved=24 nowrite=true nosearch=true' "$PROBE"
 assert_contains "  and the form reopens with the choice" 'reopened=off/on'      "$PROBE"
 
 section 'A reader'
-assert_contains "cannot tick a writing tool"             'readerdisabled=12'    "$PROBE"
+assert_contains "cannot tick a writing tool"             'readerdisabled=13'    "$PROBE"
 assert_contains "  while reading tools stay open"        'readingenabled=true'  "$PROBE"
 assert_contains "  its writing group's buttons are disabled, Reading's are not" 'bulkdisabled=true/false' "$PROBE"
 assert_contains "  and do nothing"                       'readerbulk=off/on'    "$PROBE"
@@ -184,7 +184,7 @@ assert_contains "  Editor again opens them"              'editoragain=0/true'   
 section 'Clone'
 assert_contains "the clone's form has the same choice"   'cloneform=off'        "$PROBE"
 assert_contains "  and saves it"                         'clonesaved=true'      "$PROBE"
-assert_contains "another AI user is untouched"           'other=23/23'          "$PROBE"
+assert_contains "another AI user is untouched"           'other=26/26'          "$PROBE"
 
 printf '\n'
 exit $(( ASSERT_FAIL > 0 ))

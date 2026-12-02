@@ -141,6 +141,10 @@ function wiki_scan_mentions(string $name, int $uid, ?array $allowed_spaces,
             $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
             if (!in_array($ext, MENTION_EXTS, true)) continue;
             if (_mention_is_template($path)) continue;
+            // A page you saved last is not a mention of you: writing your own name is not
+            // somebody telling you something (the rule wiki_mention_announce() and the digest
+            // already follow). A page has one author stamp, so this is "you saved it last".
+            if ($ext === 'md' && $uid > 0 && (int)($data['updatedBy']['uid'] ?? 0) === $uid) continue;
 
             $updated = (int)($data['updated'] ?? 0);
             // The whole point of the index pre-filter: an untouched file cannot hold a
@@ -158,7 +162,7 @@ function wiki_scan_mentions(string $name, int $uid, ?array $allowed_spaces,
             if ($ext === 'md') $raw = wiki_fm_body($raw);
 
             $hit = $ext === 'chat'
-                ? _mention_hit_chat($raw, $name_re, $since)
+                ? _mention_hit_chat($raw, $name_re, $since, $uid)
                 : _mention_hit_page($raw, $name_re, $uid, $name, $since, $updated);
             if ($hit === null) continue;
             if ($only_new && !$hit['is_new']) continue;
@@ -224,8 +228,9 @@ function _mention_hit_page(string $raw, ?string $name_re, int $uid, string $name
             'is_new' => $since > 0 && $updated > $since, 'at' => 0];
 }
 
-/** A chat thread: match per message, so an old mention in a busy thread stays old. */
-function _mention_hit_chat(string $raw, ?string $name_re, int $since): ?array {
+/** A chat thread: match per message, so an old mention in a busy thread stays old. Your own
+ *  messages are skipped — naming yourself is not a mention of you. */
+function _mention_hit_chat(string $raw, ?string $name_re, int $since, int $uid = 0): ?array {
     if ($name_re === null) return null;
     $data = json_decode($raw, true);
     if (!is_array($data) || empty($data['messages']) || !is_array($data['messages'])) return null;
@@ -234,6 +239,7 @@ function _mention_hit_chat(string $raw, ?string $name_re, int $since): ?array {
     $is_new = false;
     foreach ($data['messages'] as $msg) {
         $text = (string)($msg['text'] ?? '');
+        if ($uid > 0 && (int)($msg['uid'] ?? 0) === $uid) continue;
         if ($text === '' || !preg_match($name_re, $text)) continue;
         $at = isset($msg['timestamp']) ? (int)strtotime((string)$msg['timestamp']) : 0;
         if ($latest === null || $at >= $latest['at']) {

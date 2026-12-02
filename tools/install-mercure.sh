@@ -5,7 +5,7 @@
 # =============================================================================
 # Install, configure and run the Mercure hub as a systemd service.
 #
-#   sudo ./tools/install-mercure.sh 1.1.6
+#   sudo ./tools/install-mercure.sh 1.1.7
 #
 # The wiki's realtime push needs a Mercure hub. The Docker image bundles one; this is
 # the equivalent for a bare-metal install. It downloads the release, verifies its
@@ -18,7 +18,7 @@
 # one key either wiki can sign tickets the other's hub accepts. For several wikis on one
 # machine, give each its own *instance*:
 #
-#   sudo MERCURE_INSTANCE=team ./tools/install-mercure.sh 1.1.6
+#   sudo MERCURE_INSTANCE=team ./tools/install-mercure.sh 1.1.7
 #
 # Without MERCURE_INSTANCE the script works on the default instance — the single-wiki
 # layout this script has always written (/etc/mercure, mercure.service).
@@ -88,7 +88,7 @@ usage() {
 Usage: sudo [MERCURE_INSTANCE=<name>] $0 <version>
 
   <version>   Mercure release to install, without the leading 'v'. For example:
-                sudo $0 1.1.6
+                sudo $0 1.1.7
               Releases: https://github.com/dunglas/mercure/releases
 
               The wiki mints Mercure 1.0 access tokens (OAuth 2.0), which a 0.x hub
@@ -97,9 +97,10 @@ Usage: sudo [MERCURE_INSTANCE=<name>] $0 <version>
               the gaps a second audit found, 1.1.1 updates the hub's HTTP/2 stack,
               1.1.2 fixes how a hub behind a proxy names itself, 1.1.4 closes two
               authorization gaps (1.1.3 was never released), 1.1.5 is built with
-              a Go release that fixes certificate validation, and 1.1.6 is built on
-              Caddy 2.11.8, which fixes idle write timeouts — so 1.1.6 is what to
-              install.
+              a Go release that fixes certificate validation, 1.1.6 is built on
+              Caddy 2.11.8, which fixes idle write timeouts, and 1.1.7 fixes thirteen
+              vulnerabilities, several of them reachable through the wiki's proxy —
+              so 1.1.7 is what to install.
 
   One hub serves one wiki. Running several wikis on this machine? Give each its own
   instance with MERCURE_INSTANCE=<name>. Without it, the default instance is used.
@@ -115,17 +116,17 @@ case "$VERSION" in
     -h|--help) usage ;;
     v*) VERSION="${VERSION#v}" ;;   # tolerate 'v1.0.2'
 esac
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || die "'$VERSION' is not a version like 1.1.6"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || die "'$VERSION' is not a version like 1.1.7"
 # Refused rather than installed and left to fail at the first publish: the wiki signs
 # OAuth 2.0 access tokens (typ at+jwt, iss, aud, authorization_details), and a 0.x hub
 # answers 401 to every one of them while looking perfectly healthy from the outside.
 case "$VERSION" in
     0.*) die "Mercure $VERSION is too old for this wiki — it needs 1.0.0 or newer, whose
-      access-token format the wiki signs. Install 1.1.6 or later." ;;
+      access-token format the wiki signs. Install 1.1.7 or later." ;;
     1.0.1) die "Mercure 1.0.1 was tagged but never released — its build failed on 32-bit
-      platforms, so there are no binaries to download. Install 1.1.6." ;;
+      platforms, so there are no binaries to download. Install 1.1.7." ;;
     1.1.3) die "Mercure 1.1.3 was tagged but never released — its fixes shipped in 1.1.4,
-      so there are no binaries to download. Install 1.1.6." ;;
+      so there are no binaries to download. Install 1.1.7." ;;
 esac
 
 # An instance name becomes part of a directory, a systemd unit, a user name and a cookie
@@ -146,10 +147,16 @@ fi
 # could make the hub allocate about 1 GiB compiling its topic patterns, and every signed-in
 # user holds a ticket that gets that far. 1.1.1 is not the floor: its fixes are in the
 # hub's HTTP/2 server, which only loopback can reach — the reverse proxy speaks HTTP/1.1.
+# 1.1.7: thirteen fixes, and several reach the hub through the reverse proxy — a signed-in
+# user's crafted URL Patterns could stall publishing or pin hundreds of MB, the topic
+# matcher cache kept whole subscribe requests after the subscriber left, HEAD requests and
+# subscribe requests with a body could hold connections, and unauthenticated requests
+# wrote log lines 230 times the usual size. (Its compatibility-mode, audience, HTTP/3,
+# history and subscription-API fixes do not reach this setup.)
 # Older 1.0.x still speaks the protocol this wiki signs for, so this is a warning rather
 # than a refusal — the line being: refuse what cannot work, warn about what works but
 # should not be run.
-MIN_SECURE=1.1.0
+MIN_SECURE=1.1.7
 if [ "$(printf '%s\n%s\n' "$MIN_SECURE" "$VERSION" | sort -V | head -1)" != "$MIN_SECURE" ]; then
     warn "Mercure $VERSION is older than $MIN_SECURE, the current security release."
     dim  "https://github.com/dunglas/mercure/releases/tag/v$MIN_SECURE"
@@ -514,8 +521,8 @@ EOF
     # (1 minute by default) overrides the hub's dispatch_timeout, so one subscriber that
     # stops reading can hold a dispatch for a minute instead of a few seconds. Bounding it
     # cost nothing (an idle stream with a 70 s pause still got its next event, verified on
-    # 1.0.4 to 1.1.5). Caddy 2.11.8 fixed it (caddyserver/caddy#8145) and Mercure 1.1.6 is
-    # built on it, so the block is written only for an older hub.
+    # 1.0.4 to 1.1.5). Caddy 2.11.8 fixed it (caddyserver/caddy#8145) and Mercure 1.1.6 and
+    # later are built on it, so the block is written only for an older hub.
     WRITE_IDLE_BLOCK=""
     if [ "$(printf '%s\n%s\n' "1.1.6" "$VERSION" | sort -V | head -1)" != "1.1.6" ]; then
         WRITE_IDLE_BLOCK=$(printf '\t# Hub older than 1.1.6, built on Caddy 2.11.7: bound a stuck write, or\n\t# write_idle overrides dispatch_timeout (caddyserver/caddy#8145).\n\tservers {\n\t\ttimeouts {\n\t\t\twrite_idle 5s\n\t\t}\n\t}\n')

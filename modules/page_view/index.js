@@ -936,6 +936,10 @@ export const loadPage = async (path, id, tags, opts = {}) => {
     if (_dockBtn) {
         const _siblingMd = isChat ? path.replace(/\.chat$/i, '.md') : '';
         _dockBtn.classList.toggle('hidden', !isChat || !treeEntry(_siblingMd));
+        // On mobile there is no panel beside the page, so the same button goes back to it.
+        const _dockKey = state.isMobile ? 'page-chat.back-to-page' : 'page-chat.dock-btn';
+        _dockBtn.setAttribute('data-i18n-title', _dockKey);
+        _dockBtn.title = t(_dockKey);
     }
     document.getElementById('share-btn')?.classList.toggle('hidden', !isMarkdownPage);
     const pageChatMod = await import('../page_chat/index.js');

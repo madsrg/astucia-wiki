@@ -98,12 +98,94 @@ function ai_usage_tokens(array $data): array {
 }
 
 /**
+ * One row of a run's call table: the tokens the provider reported (zero when it
+ * reported none) and how long the call took, measured here — or, for a call that
+ * got no usable answer, how it failed and after how long. A row per call, failed
+ * ones included, because "which call broke, and after how long" is what tells a
+ * proxy timeout (a gateway in front of the model gives up at a fixed number of
+ * seconds) from a model that answered badly.
+ */
+function ai_call_row(array $tokens, float $started, ?string $failed = null): array {
+    $row = ['in' => (int)($tokens['in'] ?? 0), 'out' => (int)($tokens['out'] ?? 0),
+            'ms' => (int)round((microtime(true) - $started) * 1000)];
+    if ($failed !== null) $row['failed'] = $failed;
+    return $row;
+}
+
+/** How a call that got no usable answer failed, in a few words: "HTTP 504", "timed out", … */
+function ai_call_failure_label(int $http, string $curl_err, int $curl_no = 0): string {
+    if ($curl_no === CURLE_OPERATION_TIMEDOUT) return 'timed out';
+    if ($http) return 'HTTP ' . $http;
+    return $curl_err !== '' ? mb_substr($curl_err, 0, 60) : 'no response';
+}
+
+/** Seconds for a call table: one decimal. */
+function ai_call_secs(int $ms): string {
+    return number_format($ms / 1000, 1) . ' s';
+}
+
+/**
+ * One tool call, for the call table: its name (an MCP tool as `server:tool`), the one
+ * argument that says what it acted on, how long it took, and the error if it failed.
+ * Every wiki and MCP tool reports failure as text starting `Error`.
+ *
+ * Only a handful of argument names are ever shown — a path, a search query, a chat
+ * target, a title — scalar and cut short. Never content: the log is read by the person
+ * who queued the job, and a page body or a message has no place in a one-line summary.
+ */
+function ai_tool_row(string $display, array $args, float $started, string $result): array {
+    $arg = '';
+    foreach (['path', 'query', 'target', 'title', 'new_path', 'name'] as $k) {
+        if (isset($args[$k]) && is_scalar($args[$k]) && trim((string)$args[$k]) !== '') {
+            $arg = trim((string)$args[$k]);
+            break;
+        }
+    }
+    $arg = preg_replace('/\s+/u', ' ', $arg);
+    if (mb_strlen($arg) > 60) $arg = mb_substr($arg, 0, 57) . '…';
+    $row = ['name' => $display, 'ms' => (int)round((microtime(true) - $started) * 1000)];
+    if ($arg !== '') $row['arg'] = $arg;
+    if (str_starts_with(ltrim($result), 'Error')) {
+        $err = trim(preg_replace('/\s+/u', ' ', preg_replace('/^\s*Error:?\s*/', '', $result)));
+        $row['error'] = mb_strlen($err) > 100 ? mb_substr($err, 0, 97) . '…' : $err;
+    }
+    return $row;
+}
+
+/**
+ * Puts each call's tools on its row. `$by_call` is keyed by call number (1-based): the
+ * tools a call's *response* asked for, which run before the next call.
+ */
+function ai_attach_call_tools(array $usage, array $by_call): array {
+    foreach ($usage as $i => $u) {
+        if (!empty($by_call[$i + 1])) $usage[$i]['tools'] = $by_call[$i + 1];
+    }
+    return $usage;
+}
+
+/** The run's tool calls in one line: count, time, and each tool with how often it ran. */
+function ai_tools_summary(array $usage): string {
+    $all = [];
+    foreach ($usage as $u) foreach ($u['tools'] ?? [] as $t) $all[] = $t;
+    if (!$all) return '';
+    $counts = array_count_values(array_column($all, 'name'));
+    arsort($counts);
+    $parts = [];
+    foreach ($counts as $name => $c) $parts[] = $name . ($c > 1 ? ' ×' . $c : '');
+    $errors = count(array_filter($all, fn($t) => isset($t['error'])));
+    return count($all) . ' tool call' . (count($all) === 1 ? '' : 's') . ', '
+         . ai_call_secs(array_sum(array_column($all, 'ms'))) . ' — ' . implode(', ', $parts)
+         . ($errors ? ' (' . $errors . ' failed)' : '');
+}
+
+/**
  * Renders the /debug report posted back into the chat as an is_debug message.
  *
  * @param array $blocks Ordered [label => ['tokens' => int, 'note' => string]] for
  *                      the first request's payload.
- * @param array $usage  Per-call ['in' => int, 'out' => int] from the provider,
- *                      in call order. Empty when no provider reported usage.
+ * @param array $usage  Per-call rows from ai_call_row(), in call order: ['in', 'out']
+ *                      as the provider reported them (0 when it did not), 'ms' as
+ *                      measured here, and 'failed' on a call that got no usable answer.
  * @param int   $max_tokens The AI user's Max Tokens setting — the output ceiling
  *                      actually sent, so a truncated run is recognisable.
  */
@@ -129,18 +211,51 @@ function ai_debug_report(array $blocks, array $usage, string $model, int $api_ca
     // The agentic loop re-sends the whole payload plus every prior tool result on
     // each pass, so input grows per call — that growth is usually the real cost,
     // and it is invisible in the first-request estimate above.
-    $in_tot = array_sum(array_column($usage, 'in'));
+    $in_tot  = array_sum(array_column($usage, 'in'));
     $out_tot = array_sum(array_column($usage, 'out'));
-    $out .= "\n**Actual usage** (reported by the provider)\n\n";
-    $out .= "| Call | In | Out |\n|---|--:|--:|\n";
+    $ms_tot  = array_sum(array_column($usage, 'ms'));
+    $reported = $in_tot > 0 || $out_tot > 0;
+    $out .= "\n**Actual usage** (tokens reported by the provider, time measured by the wiki)\n\n";
+    // A table cell cannot hold a pipe or a backtick inside a code span; neither matters
+    // in a path or a query, so they are swapped for look-alikes.
+    $cell = fn($v) => str_replace(['|', '`', "\n"], ['¦', "'", ' '], (string)$v);
+    $tools_cell = function (array $u) use ($cell): string {
+        $bits = [];
+        foreach ($u['tools'] ?? [] as $tl) {
+            $bits[] = (isset($tl['error']) ? '⚠️ ' : '') . '`' . $cell($tl['name']) . '`'
+                    . (isset($tl['arg']) ? ' `' . $cell($tl['arg']) . '`' : '')
+                    . (isset($tl['error']) ? ' — ' . htmlspecialchars($cell($tl['error'])) : '');
+        }
+        return $bits ? implode('<br>', $bits) : '';
+    };
+    $out .= "| Call | In | Out | Time | Tools it asked for |\n|---|--:|--:|--:|---|\n";
     foreach ($usage as $i => $u) {
-        $out .= '| ' . ($i + 1) . ' | ' . $n($u['in']) . ' | ' . $n($u['out']) . " |\n";
+        $t = isset($u['ms']) ? ai_call_secs((int)$u['ms']) : '';
+        if (isset($u['failed'])) {
+            $out .= '| ' . ($i + 1) . " | — | — | ⚠️ failed after {$t} ({$u['failed']}) | |\n";
+            continue;
+        }
+        $tok = fn($v) => $reported ? $n($v) : '—';
+        $out .= '| ' . ($i + 1) . ' | ' . $tok($u['in']) . ' | ' . $tok($u['out']) . " | {$t} | " . $tools_cell($u) . " |\n";
     }
-    $out .= '| **Run total** | **' . $n($in_tot) . '** | **' . $n($out_tot) . "** |\n";
-    if (count($usage) > 1) {
-        $first = (int)($usage[0]['in'] ?? 0);
+    $out .= '| **Run total** | **' . ($reported ? $n($in_tot) : '—') . '** | **' . ($reported ? $n($out_tot) : '—')
+          . '** | **' . ai_call_secs($ms_tot) . "** | |\n";
+    if (($ts = ai_tools_summary($usage)) !== '') {
+        $out .= "\n*Tools: " . htmlspecialchars($ts) . '*';
+    }
+    // Always shown when calls were made, so whether it appears never hangs on rounding: a
+    // fast run's gap between the two is a few milliseconds.
+    if ($ms_tot > 0) {
+        $out .= "\n\n*Waiting for the model took " . ai_call_secs($ms_tot) . ' of the run\'s '
+              . ai_call_secs(max($elapsed_ms, $ms_tot)) . '; the rest was tools and the wiki\'s own work.*';
+    }
+    if (!$reported) {
+        $out .= "\n\n*The provider reported no token figures for this run.*";
+    } elseif (count(array_filter($usage, fn($u) => !isset($u['failed']))) > 1) {
+        $ok    = array_values(array_filter($usage, fn($u) => !isset($u['failed'])));
+        $first = (int)($ok[0]['in'] ?? 0);
         if ($first > 0) {
-            $out .= "\n*Input grew from " . $n($first) . ' to ' . $n((int)end($usage)['in'])
+            $out .= "\n\n*Input grew from " . $n($first) . ' to ' . $n((int)end($ok)['in'])
                   . ' tokens across the run — each pass re-sends the full payload plus every tool result so far.*';
         }
     }
@@ -178,19 +293,46 @@ function ai_debug_report_text(array $blocks, array $usage, string $model, int $a
     }
 
     if (!$usage) {
-        return $out . "\nUSAGE: the provider reported no token figures for this run.\n";
+        return $out . "\nUSAGE: no call to the model completed.\n";
     }
-    $out .= "\nUSAGE (reported by the provider)\n";
+    $in_tot   = array_sum(array_column($usage, 'in'));
+    $out_tot  = array_sum(array_column($usage, 'out'));
+    $ms_tot   = array_sum(array_column($usage, 'ms'));
+    $reported = $in_tot > 0 || $out_tot > 0;
+    $tok = fn($v) => $reported ? $n($v) : '-';
+    $out .= "\nUSAGE (tokens reported by the provider, time measured by the wiki)\n";
     foreach ($usage as $i => $u) {
+        $t = isset($u['ms']) ? ai_call_secs((int)$u['ms']) : '';
+        if (isset($u['failed'])) {
+            $out .= '  ' . str_pad('Call ' . ($i + 1), 14) . "FAILED after {$t} ({$u['failed']})\n";
+            continue;
+        }
         $out .= '  ' . str_pad('Call ' . ($i + 1), 14)
-              . 'in ' . str_pad($n($u['in']), 10, ' ', STR_PAD_LEFT)
-              . '   out ' . str_pad($n($u['out']), 8, ' ', STR_PAD_LEFT) . "\n";
+              . 'in ' . str_pad($tok($u['in']), 10, ' ', STR_PAD_LEFT)
+              . '   out ' . str_pad($tok($u['out']), 8, ' ', STR_PAD_LEFT)
+              . str_pad($t, 11, ' ', STR_PAD_LEFT) . "\n";
+        // The tools this call's response asked for — they ran before the next call.
+        foreach ($u['tools'] ?? [] as $tl) {
+            $out .= '                → ' . $tl['name'] . (isset($tl['arg']) ? ' ' . $tl['arg'] : '')
+                  . '  ' . ai_call_secs((int)$tl['ms'])
+                  . (isset($tl['error']) ? '  ERROR: ' . $tl['error'] : '') . "\n";
+        }
     }
-    $out .= '  ' . str_repeat('-', 46) . "\n";
+    $out .= '  ' . str_repeat('-', 57) . "\n";
     $out .= '  ' . str_pad('Run total', 14)
-          . 'in ' . str_pad($n(array_sum(array_column($usage, 'in'))), 10, ' ', STR_PAD_LEFT)
-          . '   out ' . str_pad($n(array_sum(array_column($usage, 'out'))), 8, ' ', STR_PAD_LEFT) . "\n";
-    if (count($usage) > 1) {
+          . 'in ' . str_pad($tok($in_tot), 10, ' ', STR_PAD_LEFT)
+          . '   out ' . str_pad($tok($out_tot), 8, ' ', STR_PAD_LEFT)
+          . str_pad(ai_call_secs($ms_tot), 11, ' ', STR_PAD_LEFT) . "\n";
+    if (($ts = ai_tools_summary($usage)) !== '') {
+        $out .= '  ' . $ts . "\n";
+    }
+    if ($ms_tot > 0) {
+        $out .= '  (waiting for the model: ' . ai_call_secs($ms_tot) . ' of ' . ai_call_secs(max($elapsed_ms, $ms_tot))
+              . "; the rest was tools and the wiki's own work)\n";
+    }
+    if (!$reported) {
+        $out .= "  (the provider reported no token figures)\n";
+    } elseif (count(array_filter($usage, fn($u) => !isset($u['failed']))) > 1) {
         $out .= "  (input grows per call: each pass re-sends the full payload plus every tool result so far)\n";
     }
     if ($max_tokens > 0 && max(array_column($usage, 'out')) >= $max_tokens) {
@@ -1468,14 +1610,24 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
     $mcp_calls_log = [];
     // One hook covers every wire family, because all three tool branches below call this
     // closure — the inline path has to repeat its equivalent four times.
-    $exec_tool = function(string $tool_name, array $tool_input) use ($ai_user, $indexer, $space_dir, &$mcp_tool_map, &$mcp_calls_log, $write_status, &$status_tools): string {
+    // Each tool call, under the API call whose response asked for it — the run log's
+    // call table lists them (ai_tool_row()).
+    $api_call_count = 0;
+    $call_tools     = [];
+    $exec_tool = function(string $tool_name, array $tool_input) use ($ai_user, $indexer, $space_dir, &$mcp_tool_map, &$mcp_calls_log, $write_status, &$status_tools, &$api_call_count, &$call_tools): string {
         $status_tools[] = $tool_name;
         $write_status('executing_tool', ['tool' => $tool_name]);
+        $t0 = microtime(true);
         if (isset($mcp_tool_map[$tool_name])) {
-            $mcp_calls_log[] = ($mcp_tool_map[$tool_name]['server']['name'] ?? '?') . ':' . $mcp_tool_map[$tool_name]['real_name'];
-            return _mcp_call_tool($mcp_tool_map[$tool_name]['server'], $mcp_tool_map[$tool_name]['real_name'], $tool_input);
+            $display = ($mcp_tool_map[$tool_name]['server']['name'] ?? '?') . ':' . $mcp_tool_map[$tool_name]['real_name'];
+            $mcp_calls_log[] = $display;
+            $result = _mcp_call_tool($mcp_tool_map[$tool_name]['server'], $mcp_tool_map[$tool_name]['real_name'], $tool_input);
+        } else {
+            $display = $tool_name;
+            $result  = execute_ai_tool($tool_name, $tool_input, $ai_user, $indexer, $space_dir);
         }
-        return execute_ai_tool($tool_name, $tool_input, $ai_user, $indexer, $space_dir);
+        $call_tools[$api_call_count][] = ai_tool_row($display, $tool_input, $t0, (string)$result);
+        return $result;
     };
 
     // --- Tools array (provider-specific format) ---
@@ -1562,7 +1714,6 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
     // the numbers match what actually goes on the wire. Unlike the chat-side /debug
     // this is unconditional: a run log is read precisely when a job looks wrong.
     $dbg_started    = microtime(true);
-    $api_call_count = 0;
     $debug_usage    = [];
     $debug_blocks = [
         'Wiki instructions'    => ['tokens' => ai_token_estimate($wiki_ctx),   'note' => 'built-in'],
@@ -1665,6 +1816,7 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
         $http     = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
         if (!$raw) {
+            $debug_usage[] = ai_call_row([], $call_started, ai_call_failure_label((int)$http, (string)$curl_err, (int)$curl_no));
             $api_error = ($curl_err ?: 'No response from the API (connection failed or timed out).')
                 . ($http ? " (HTTP {$http})" : '');
             // Say which limit it was: the per-call timeout follows Max Tokens (see
@@ -1677,6 +1829,7 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
         }
         $data = json_decode($raw, true);
         if (!$data) {
+            $debug_usage[] = ai_call_row([], $call_started, ai_call_failure_label((int)$http, '') . ', not JSON');
             $api_error = 'The API returned an unreadable response' . ($http ? " (HTTP {$http})" : '') . '.'
                 . _ai_raw_debug($raw, $http);
             break;
@@ -1686,10 +1839,10 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
                                    'last_call_ms' => (int)((microtime(true) - $call_started) * 1000)]);
 
         // One capture point for all three wire families, before the family-specific
-        // branches — every successful pass adds a row to the run log's usage table.
+        // branches — every pass adds a row to the run log's usage table, with its time.
         $_u = ai_usage_tokens($data);
+        $debug_usage[] = ai_call_row($_u, $call_started);
         if ($_u['in'] || $_u['out']) {
-            $debug_usage[] = $_u;
             wiki_ai_usage_add((int)($ai_user['uid'] ?? 0), $_u['in'], $_u['out']);   // the daily count
         }
 
@@ -1861,6 +2014,7 @@ function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string 
     // A thinking run raises max_tokens above the configured value (see above), so
     // report the ceiling actually sent and say where it came from.
     $cfg_max = (int)($config['max_tokens'] ?? 4096);
+    $debug_usage = ai_attach_call_tools($debug_usage, $call_tools);
     $debug_text = ai_debug_report_text($debug_blocks, $debug_usage, $model, $api_call_count,
                                        (int)((microtime(true) - $dbg_started) * 1000), $max_tokens,
                                        $max_tokens > $cfg_max

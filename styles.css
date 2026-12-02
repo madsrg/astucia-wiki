@@ -2421,6 +2421,8 @@ button.avatar-circle:hover, button.avatar-circle:focus-visible { border-color: v
 .wf-test-row .wf-path { flex: 1; }
 /* A path box: input, an × that appears once it holds something, and Browse. */
 .wf-path { display: flex; gap: 0.4rem; align-items: center; }
+.wf-thread { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.wf-thread-hint { margin: 0; }
 .wf-path-box { position: relative; flex: 1; display: flex; }
 .wf-path-box .wf-path-input { flex: 1; padding-right: 1.9rem; }
 .wf-path-clear { position: absolute; right: 0.35rem; top: 50%; transform: translateY(-50%); border: none; background: none; color: var(--accent-gray); font-size: 1.15rem; line-height: 1; cursor: pointer; padding: 0 0.3rem; border-radius: 3px; }
@@ -2688,7 +2690,7 @@ body.mobile #move-btn,
 body.mobile #rename-btn,
 body.mobile #delete-btn,
 body.mobile #share-btn,
-body.mobile #page-chat-btn,
+body.mobile #graph-focus-btn,
 body.mobile #diagram-edit-btn,
 body.mobile #file-actions-menu-btn,
 body.mobile #git-commit-toggle-btn,
@@ -2704,6 +2706,12 @@ body.mobile #tag-picker-btn,
 body.mobile #page-meta-row,
 body.mobile #admin-btn,
 body.mobile #mcp-explorer-btn { display: none !important; }
+
+/* No page chat beside the page on a phone: the thread opens in the main area instead and
+   #chat-dock-btn switches back (modules/page_chat). Hidden here as well, so a panel left
+   open when the display mode switches to mobile cannot cover the page. */
+body.mobile .page-chat-panel,
+body.mobile #pc-page-input-area { display: none !important; }
 
 /* Lightboxes: near-full-width, content-height, scrollable on small screens */
 body.mobile .lightbox-content { width: 94vw; max-width: 94vw; height: auto; max-height: 90vh; overflow-y: auto; padding: 1.25rem; }

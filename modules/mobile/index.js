@@ -12,6 +12,7 @@
 import { state } from '../core/state.js';
 import { showToast } from '../core/utils.js';
 import { t } from '../i18n/index.js';
+import { isBigFolder, findItemsByPath } from '../file_tree/index.js';
 
 const MOBILE_MQ = window.matchMedia('(max-width: 768px)');
 const MODES = ['auto', 'desktop', 'mobile'];
@@ -69,13 +70,22 @@ export const init = () => {
     menuBtn?.addEventListener('click', () => container?.classList.toggle('sidebar-mobile-open'));
     backdrop?.addEventListener('click', closeDrawer);
 
-    // Close the drawer only when an actual page is opened — folders (and the
-    // folder-browse "up" row) just expand/navigate, so keep the menu open.
-    const FOLDER_TYPES = new Set(['folder', 'filesfolder', 'up']);
+    // Close the drawer when something opens in the main area — folders (and the
+    // folder-browse "up" row) just expand/navigate, so keep the menu open. A files
+    // library looks like a folder in the tree but opens its listing in the main area,
+    // like a page, so it closes the drawer too; left open, it covers the listing.
+    // So does a folder of more than TREE_FOLDER_CAP pages clicked in the *tree*: its pages
+    // are not drawn there, so the click opens its listing in the main area too. In the
+    // browse pane the same folder opens inside the pane, so the drawer stays.
+    const FOLDER_TYPES = new Set(['folder', 'up']);
     const closeOnPageSelect = (e) => {
         if (!state.isMobile) return;
         const item = e.target.closest('.file-item-content, .browse-item-content');
-        if (item && !FOLDER_TYPES.has(item.dataset.type)) closeDrawer();
+        if (!item) return;
+        const type = item.dataset.type;
+        const bigInTree = type === 'folder' && item.classList.contains('file-item-content')
+            && isBigFolder(findItemsByPath(item.dataset.path));
+        if (!FOLDER_TYPES.has(type) || bigInTree) closeDrawer();
     };
     document.getElementById('file-navigator')?.addEventListener('click', closeOnPageSelect);
     document.getElementById('file-browser')?.addEventListener('click', closeOnPageSelect);

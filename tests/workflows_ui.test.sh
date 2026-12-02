@@ -128,6 +128,11 @@ const run = async () => {
   out += ' chatfiles=' + $$('#pp-file-list .pp-file').map(f => f.dataset.path).join('+');
   click($('#pp-file-list .pp-file[data-path="Team.chat"]'));  await sleep(200);
   out += ' chat=' + $('#wf-a1-chat').value;
+  // The path box sits in the wide field column, beside the label column — not wrapped into
+  // the 160px label column, where its placeholder was cut off ("optiona…").
+  const lbl = $('.wf-action-card[data-i="1"] .job-form-grid > label').getBoundingClientRect();
+  const box = $('#wf-a1-chat').getBoundingClientRect();
+  out += ' chatbox=' + (box.width > 250 && box.left > lbl.right ? 'wide' : 'narrow:' + Math.round(box.width));
   $('#wf-a1-text').value = '{{page}} needs review';
 
   // Test before saving: the unsaved form is what is previewed.
@@ -218,6 +223,7 @@ assert_contains "in the workflow's own space"     'spacelocked=yes'      "$PROBE
 assert_contains "a folder picker offers no pages" 'foldermode=nofiles'   "$PROBE"
 assert_contains "choosing a folder fills it in"   'folder=Docs'          "$PROBE"
 assert_contains "and shows the ×"                 'xafter=shown'         "$PROBE"
+assert_contains "a chat path box is full width, in the field column" 'chatbox=wide' "$PROBE"
 assert_contains "the × clears it and goes away"   'cleared=[]/hidden'    "$PROBE"
 assert_contains "a chat field offers only chats"  'chatfiles=Team.chat ' "$PROBE"
 assert_contains "choosing a chat fills it in"     'chat=Team.chat'       "$PROBE"

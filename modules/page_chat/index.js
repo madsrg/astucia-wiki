@@ -825,7 +825,28 @@ const _matchSidebarWidth = () => {
     if (sidebar && panel) panel.style.width = sidebar.offsetWidth + 'px';
 };
 
+/**
+ * On a phone there is no room beside the page: the panel would cover it at the width of
+ * the menu drawer, and its composer lives in the meta row mobile hides. So on mobile a
+ * page chat is only ever the thread opened as a page in the main area, and
+ * `#chat-dock-btn` on it switches back to the page. Every way into the panel comes through
+ * loadAndOpen(), so this is decided once, here.
+ */
+const _mobile = () => !!state.isMobile;
+
+const _openThreadAsPage = async (chatPath) => {
+    const entry = treeEntry(chatPath);
+    const { loadPage } = await import('../page_view/index.js');
+    await loadPage(chatPath, entry?.id, entry?.tags || []);
+    revealAndSelectFile(chatPath);
+};
+
+// The composer a "Quote in chat" / "Ask AI" lands in: the panel's, or on mobile the
+// thread page's own.
+const _composer = () => document.getElementById(_mobile() ? 'chat-input' : 'pc-input');
+
 const loadAndOpen = async (chatPath) => {
+    if (_mobile()) { await _openThreadAsPage(chatPath); return; }
     const delay = _expandSidebarIfCollapsed();
     if (delay) await new Promise(r => setTimeout(r, delay));
     _matchSidebarWidth();
@@ -938,7 +959,7 @@ const _asQuote = (text) => '> ' + text.trim().replace(/\r?\n/g, '\n> ');
 
 // Insert text at the end of the composer (blank line before existing content) and focus.
 const _insertComposer = (text) => {
-    const ta = document.getElementById('pc-input');
+    const ta = _composer();
     if (!ta) return;
     ta.value = ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' + text : text;
     ta.selectionStart = ta.selectionEnd = ta.value.length;
@@ -975,7 +996,7 @@ export const askAiAboutSelection = async (text) => {
     const focused = getFocusAi(chatPath);
     const name = (focused && ais.some(a => a.name === focused)) ? focused : ais[0].name;
     _ensureChatThen(() => {
-        const ta = document.getElementById('pc-input');
+        const ta = _composer();
         if (!ta) return;
         ta.value = _asQuote(text) + '\n\n#' + name + ' ';
         ta.selectionStart = ta.selectionEnd = ta.value.length;
@@ -1024,6 +1045,9 @@ const _showBesidePage = async () => {
     const { loadPage } = await import('../page_view/index.js');
     await loadPage(mdPath, entry.id, entry.tags);
     revealAndSelectFile(mdPath);
+    // On mobile the button is "back to the page": the page alone, since there is no
+    // panel to show the thread in beside it.
+    if (_mobile()) return;
     // loadPage closed the panel, so this opens rather than toggling shut.
     await openPageChat(mdPath);
 };

@@ -19,7 +19,7 @@
 	admin off
 	# No `servers { timeouts { write_idle 5s } }` any more: that was Mercure 1.0.4's
 	# workaround for Caddy 2.11.7, whose write_idle overrode the hub's dispatch_timeout.
-	# Caddy 2.11.8 fixed it (caddyserver/caddy#8145) and Mercure 1.1.6 is built on it.
+	# Caddy 2.11.8 fixed it (caddyserver/caddy#8145); Mercure 1.1.6 and later are built on it.
 }
 
 # 'bind' is what restricts the interface — a site address alone does not. Without it the

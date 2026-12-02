@@ -108,7 +108,7 @@ save -12 Full editor '{"connection_id":"c1","model":"caller","tools":["wiki_read
 assert_eq 'a subset is stored, unknown names dropped, in tool order' '["wiki_list_pages", "wiki_read_page"]' "$(stored -12)"
 save -12 Full editor '{"connection_id":"c1","model":"caller"}' > /dev/null
 assert_eq 'not sent: what is stored is kept'             '["wiki_list_pages", "wiki_read_page"]' "$(stored -12)"
-READING=$(python3 -c 'import json,sys; w={"wiki_write_page","wiki_write_json","wiki_update_list_item","wiki_add_list_item","wiki_create_list","wiki_add_tags","wiki_set_tags","wiki_mention_users","wiki_post_chat","wiki_rename_page","wiki_remember","wiki_forget"}; print(json.dumps([t for t in json.loads(sys.argv[1]) if t not in w]))' "$ALL")
+READING=$(python3 -c 'import json,sys; w={"wiki_write_page","wiki_write_json","wiki_upload_file","wiki_update_list_item","wiki_add_list_item","wiki_create_list","wiki_add_tags","wiki_set_tags","wiki_mention_users","wiki_post_chat","wiki_rename_page","wiki_remember","wiki_forget"}; print(json.dumps([t for t in json.loads(sys.argv[1]) if t not in w]))' "$ALL")
 save -12 Full reader "{\"connection_id\":\"c1\",\"model\":\"caller\",\"tools\":$READING}" > /dev/null
 assert_eq 'a reader with every reading tool: no key'     '"ABSENT"' "$(stored -12)"
 save -12 Full editor "{\"connection_id\":\"c1\",\"model\":\"caller\",\"tools\":$ALL}" > /dev/null

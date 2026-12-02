@@ -40,6 +40,33 @@ $tool  = ['choices' => [['finish_reason' => 'tool_calls', 'message' => [
              'tool_calls' => [['id' => 'c1', 'type' => 'function',
                                'function' => ['name' => 'wiki_read_page',
                                               'arguments' => '{"path":"Notes.md"}']]]]]]];
+// A gateway in front of the model (a Cloudflare tunnel) giving up on the second call:
+// its own plain-text error page, not the provider's JSON. The first call reports usage
+// and takes a measurable while, so the call table has a time to show.
+if ($mode === 'tool_then_gateway_504') {
+    if ($n === 1) {
+        usleep(300000);
+        echo json_encode($tool + ['usage' => ['prompt_tokens' => 1234, 'completion_tokens' => 56]]);
+        return;
+    }
+    http_response_code(504); header('Content-Type: text/plain');
+    echo 'error code: 504';
+    return;
+}
+// One tool that works and one that fails, then the answer: the call table lists both
+// under call 1, the failing one with its error.
+if ($mode === 'two_tools_then_stop') {
+    if ($n === 1) {
+        echo json_encode(['choices' => [['finish_reason' => 'tool_calls', 'message' => [
+            'role' => 'assistant', 'content' => null, 'tool_calls' => [
+                ['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'wiki_read_page', 'arguments' => '{"path":"Notes.md"}']],
+                ['id' => 'c2', 'type' => 'function', 'function' => ['name' => 'wiki_read_page', 'arguments' => '{"path":"Gone.md"}']],
+            ]]]]]);
+        return;
+    }
+    echo json_encode($stop);
+    return;
+}
 if ($mode === 'length')            { echo json_encode($len);   return; }   // truncated at once
 if ($mode === 'empty')             { echo json_encode($empty); return; }   // said nothing, no tools
 if ($mode === 'tool_then_length')  { echo json_encode($n === 1 ? $tool : $len);   return; }
@@ -89,8 +116,36 @@ $res = run_agent_job(["id" => "j1", "prompt" => "go", "space" => "Main",
                       "thinking" => wiki_ai_thinking_config($cfg)],
                      $ai, new PageIndexer($space_dir), $space_dir);
 echo "ERROR=", (string)($res["error"] ?? "(none)"), "\n";
-echo "REPLY=", (string)($res["reply"] ?? "(none)"), "\n";' 2>&1)
+echo "REPLY=", (string)($res["reply"] ?? "(none)"), "\n";
+echo "DEBUG=", (string)($res["debug"] ?? ""), "\n";' 2>&1)
 }
+
+section 'the run log times every call, and records the one that failed'
+# A model behind a tunnel sometimes answered and sometimes got a gateway's 504 instead.
+# The log listed tokens for the calls that worked and nothing for the one that broke, so
+# whether a proxy had cut it off at a fixed number of seconds could not be told.
+r=$(run_job tool_then_gateway_504 "")
+assert_contains     "the error is still the 504"       'unreadable response (HTTP 504)'  "$r"
+assert_contains     "the header says time is measured" 'time measured by the wiki'       "$r"
+assert_eq           "call 1 has its tokens and a time" 1 "$(printf '%s\n' "$r" | grep -cE 'Call 1 +in +1,234 +out +56 +0\.[3-9] s')"
+assert_eq           "call 2 is a row, failed, timed" 1 "$(printf '%s\n' "$r" | grep -cE 'Call 2 +FAILED after [0-9]+\.[0-9] s \(HTTP 504, not JSON\)')"
+assert_contains     "the run total has a time"         'Run total'                       "$r"
+assert_eq           "and says how much was waiting" 1 "$(printf '%s\n' "$r" | grep -cE 'waiting for the model: [0-9.]+ s of [0-9.]+ s')"
+
+section 'the run log lists the tools each call asked for'
+# Tokens and times say how big and how slow a run was, not what it did. Each call's row
+# now carries the tools its response asked for — name, what it acted on, time, and the
+# error if it failed — with a one-line summary under the table.
+r=$(run_job tool_then_gateway_504 "")
+assert_eq           "call 1's tool is listed under it" 1 "$(printf '%s\n' "$r" | grep -A1 -E '^ +Call 1 ' | grep -cE '^ +→ wiki_read_page Notes\.md +[0-9]+\.[0-9] s$')"
+assert_contains     "  and summed up"                  '1 tool call, '                   "$r"
+r=$(run_job two_tools_then_stop "")
+assert_contains     "the run itself succeeded (control)" 'REPLY=Done.'                  "$r"
+assert_eq           "both tools are under call 1"      2 "$(printf '%s\n' "$r" | sed -n '/^ *Call 1 /,/^ *Call 2 /p' | grep -c '→ wiki_read_page')"
+assert_eq           "the failed one says so, and why"  1 "$(printf '%s\n' "$r" | grep -cE '→ wiki_read_page Gone\.md +[0-9.]+ s +ERROR: .+')"
+assert_eq           "the working one has no error"     1 "$(printf '%s\n' "$r" | grep -cE '→ wiki_read_page Notes\.md +[0-9.]+ s$')"
+assert_contains     "the summary counts the failure"   '2 tool calls, '                  "$r"
+assert_contains     "  per tool, with the failure"     'wiki_read_page ×2 (1 failed)'    "$r"
 
 section 'a truncated run says so instead of "no response"'
 r=$(run_job length high)

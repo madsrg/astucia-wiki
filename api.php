@@ -282,9 +282,10 @@ if (isset($_REQUEST['action'])) {
 
     /** A name of one path segment inside a library: no separators, control characters or dot-prefix. */
     function ff_clean_name(string $name): string {
-        $name = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', str_replace(['/', '\\'], '', $name)));
-        if ($name === '' || $name[0] === '.') throw new Exception('Invalid name.');
-        return $name;
+        // The rule itself is wiki_lib_clean_name() (files_library.php), shared with the AI tools.
+        $clean = wiki_lib_clean_name($name);
+        if ($clean === '') throw new Exception('Invalid name.');
+        return $clean;
     }
 
     /**
@@ -682,6 +683,28 @@ if (isset($_REQUEST['action'])) {
         // calling tools right up to the cap, forbid tools on the last pass so it
         // must return text — instead of failing with "too many tool calls".
         $max_iters = 10;
+        // Every tool call in this loop, whichever wire family asked for it: the four
+        // branches below used to repeat this block each. It also records the call for
+        // /debug's call table, under the API call whose response asked for it.
+        $debug_tools = [];
+        $run_tool = function (string $_tname, array $_args) use (
+            &$mcp_tool_map_c, &$mcp_calls_c, &$tools_log, &$iter, &$api_call_count, &$debug_tools,
+            $debug_on, $write_status, $ai_user, $indexer, $space_dir
+        ): string {
+            $_is_mcp   = isset($mcp_tool_map_c[$_tname]);
+            $_tdisplay = $_is_mcp ? ($mcp_tool_map_c[$_tname]['server']['name'] ?? '?') . ':' . $mcp_tool_map_c[$_tname]['real_name'] : $_tname;
+            $tools_log[] = $_tdisplay;
+            $write_status('executing_tool', ['tool' => $_tdisplay, 'iteration' => $iter + 1]);
+            $_t0 = microtime(true);
+            if ($_is_mcp) {
+                $mcp_calls_c[] = $_tdisplay;
+                $_result = _mcp_call_tool($mcp_tool_map_c[$_tname]['server'], $mcp_tool_map_c[$_tname]['real_name'], $_args);
+            } else {
+                $_result = execute_ai_tool($_tname, $_args, $ai_user, $indexer, $space_dir);
+            }
+            if ($debug_on) $debug_tools[$api_call_count][] = ai_tool_row($_tdisplay, $_args, $_t0, (string)$_result);
+            return $_result;
+        };
         for ($iter = 0; $iter < $max_iters; $iter++) {
             $force_final = ($iter === $max_iters - 1);
             // The AI user's own reasoning effort applies here too: it describes the
@@ -737,22 +760,24 @@ if (isset($_REQUEST['action'])) {
             $write_status('received', ['iteration' => $iter + 1, 'last_call_ms' => $last_call_ms]);
 
             if (!$raw) {
+                if ($debug_on) $debug_usage[] = ai_call_row([], $call_start, ai_call_failure_label((int)$http, (string)$curl_err, curl_errno($ch)));
                 $api_error = ($curl_err ?: 'No response from the API (connection failed or timed out).')
                     . ($http ? " (HTTP {$http})" : '');
                 break;
             }
             $data = json_decode($raw, true);
             if (!$data) {
+                if ($debug_on) $debug_usage[] = ai_call_row([], $call_start, ai_call_failure_label((int)$http, '') . ', not JSON');
                 $api_error = 'The API returned an unreadable response' . ($http ? " (HTTP {$http})" : '') . '.'
                     . _ai_raw_debug($raw, $http);
                 break;
             }
 
             // One capture point for all three wire families, before the family-specific
-            // branches — every successful pass adds a row to the /debug usage table.
+            // branches — every pass adds a row to the /debug usage table, with its time.
             $_u = ai_usage_tokens($data);
+            if ($debug_on) $debug_usage[] = ai_call_row($_u, $call_start);
             if ($_u['in'] || $_u['out']) {
-                if ($debug_on) $debug_usage[] = $_u;
                 wiki_ai_usage_add((int)($ai_user['uid'] ?? 0), $_u['in'], $_u['out']);   // the daily count
             }
 
@@ -803,17 +828,7 @@ if (isset($_REQUEST['action'])) {
                     $messages[] = ['role' => 'assistant', 'content' => $assistant_content];
                     $results = [];
                     foreach ($tool_uses as $tu) {
-                        $_tname    = $tu['name'] ?? 'unknown';
-                        $_is_mcp   = isset($mcp_tool_map_c[$_tname]);
-                        $_tdisplay = $_is_mcp ? ($mcp_tool_map_c[$_tname]['server']['name'] ?? '?') . ':' . $mcp_tool_map_c[$_tname]['real_name'] : $_tname;
-                        $tools_log[] = $_tdisplay;
-                        $write_status('executing_tool', ['tool' => $_tdisplay, 'iteration' => $iter + 1]);
-                        if ($_is_mcp) {
-                            $mcp_calls_c[] = $_tdisplay;
-                            $_tool_result = _mcp_call_tool($mcp_tool_map_c[$_tname]['server'], $mcp_tool_map_c[$_tname]['real_name'], $tu['input'] ?? []);
-                        } else {
-                            $_tool_result = execute_ai_tool($_tname, $tu['input'] ?? [], $ai_user, $indexer, $space_dir);
-                        }
+                        $_tool_result = $run_tool($tu['name'] ?? 'unknown', (array)($tu['input'] ?? []));
                         $results[] = [
                             'type'        => 'tool_result',
                             'tool_use_id' => $tu['id'],
@@ -842,17 +857,7 @@ if (isset($_REQUEST['action'])) {
                     $tools_called = true;
                     foreach ($parsed['output'] as $it) $messages[] = $it; // echo output items back
                     foreach ($parsed['tool_calls'] as $call) {
-                        $_tname    = $call['name'] ?: 'unknown';
-                        $_is_mcp   = isset($mcp_tool_map_c[$_tname]);
-                        $_tdisplay = $_is_mcp ? ($mcp_tool_map_c[$_tname]['server']['name'] ?? '?') . ':' . $mcp_tool_map_c[$_tname]['real_name'] : $_tname;
-                        $tools_log[] = $_tdisplay;
-                        $write_status('executing_tool', ['tool' => $_tdisplay, 'iteration' => $iter + 1]);
-                        if ($_is_mcp) {
-                            $mcp_calls_c[] = $_tdisplay;
-                            $_tool_result = _mcp_call_tool($mcp_tool_map_c[$_tname]['server'], $mcp_tool_map_c[$_tname]['real_name'], $call['args']);
-                        } else {
-                            $_tool_result = execute_ai_tool($_tname, $call['args'], $ai_user, $indexer, $space_dir);
-                        }
+                        $_tool_result = $run_tool($call['name'] ?: 'unknown', (array)($call['args'] ?? []));
                         $messages[] = [
                             'type'    => 'function_call_output',
                             'call_id' => $call['call_id'],
@@ -884,18 +889,8 @@ if (isset($_REQUEST['action'])) {
                     if (!$tool_calls) break;
                     $messages[] = $choice['message'];
                     foreach ($tool_calls as $tc) {
-                        $_tname    = $tc['function']['name'] ?? 'unknown';
-                        $_is_mcp   = isset($mcp_tool_map_c[$_tname]);
-                        $_tdisplay = $_is_mcp ? ($mcp_tool_map_c[$_tname]['server']['name'] ?? '?') . ':' . $mcp_tool_map_c[$_tname]['real_name'] : $_tname;
-                        $tools_log[] = $_tdisplay;
-                        $write_status('executing_tool', ['tool' => $_tdisplay, 'iteration' => $iter + 1]);
                         $fn_args = json_decode($tc['function']['arguments'] ?? '{}', true) ?? [];
-                        if ($_is_mcp) {
-                            $mcp_calls_c[] = $_tdisplay;
-                            $_tool_result = _mcp_call_tool($mcp_tool_map_c[$_tname]['server'], $mcp_tool_map_c[$_tname]['real_name'], $fn_args);
-                        } else {
-                            $_tool_result = execute_ai_tool($_tname, $fn_args, $ai_user, $indexer, $space_dir);
-                        }
+                        $_tool_result = $run_tool($tc['function']['name'] ?? 'unknown', is_array($fn_args) ? $fn_args : []);
                         $messages[] = [
                             'role'         => 'tool',
                             'tool_call_id' => $tc['id'] ?? '',
@@ -910,17 +905,8 @@ if (isset($_REQUEST['action'])) {
                 // Execute it and keep looping rather than posting the raw JSON.
                 $fb = _extract_text_tool_call($reply, _tool_names($tools));
                 if ($fb) {
-                    $_tname    = $fb['name'];
-                    $_is_mcp   = isset($mcp_tool_map_c[$_tname]);
-                    $_tdisplay = $_is_mcp ? ($mcp_tool_map_c[$_tname]['server']['name'] ?? '?') . ':' . $mcp_tool_map_c[$_tname]['real_name'] : $_tname;
-                    $tools_log[] = $_tdisplay;
-                    $write_status('executing_tool', ['tool' => $_tdisplay, 'iteration' => $iter + 1]);
-                    if ($_is_mcp) {
-                        $mcp_calls_c[] = $_tdisplay;
-                        $_tool_result = _mcp_call_tool($mcp_tool_map_c[$_tname]['server'], $mcp_tool_map_c[$_tname]['real_name'], $fb['args']);
-                    } else {
-                        $_tool_result = execute_ai_tool($_tname, $fb['args'], $ai_user, $indexer, $space_dir);
-                    }
+                    $_tname       = $fb['name'];
+                    $_tool_result = $run_tool($_tname, (array)$fb['args']);
                     $fb_id = 'fallback_' . $iter;
                     $messages[] = ['role' => 'assistant', 'content' => null, 'tool_calls' => [[
                         'id' => $fb_id, 'type' => 'function',
@@ -1005,6 +991,7 @@ if (isset($_REQUEST['action'])) {
         // flagged is_debug, which keeps it out of the context window (see the filters
         // above) and gives it its own bubble style in the client.
         if ($debug_on && $debug_blocks) {
+            $debug_usage = ai_attach_call_tools($debug_usage, $debug_tools ?? []);
             $fresh['messages'][] = [
                 'id'        => $fresh['nextMessageId'],
                 'uid'       => (int)($ai_user['uid'] ?? 0),
@@ -4762,12 +4749,7 @@ if (isset($_REQUEST['action'])) {
                 // an upload replace the library's own marker or drop an .htaccess.
                 $ff_name  = ff_clean_name(basename((string)$_FILES['file']['name']));
                 // Never overwrite — the same "name (1).ext" convention as a page drop.
-                $ff_final = $ff_name;
-                $ff_base  = pathinfo($ff_name, PATHINFO_FILENAME);
-                $ff_ext   = pathinfo($ff_name, PATHINFO_EXTENSION);
-                for ($n = 1; file_exists($ff_dir . '/' . $ff_final); $n++) {
-                    $ff_final = $ff_base . ' (' . $n . ')' . ($ff_ext !== '' ? '.' . $ff_ext : '');
-                }
+                $ff_final = wiki_lib_unique_name($ff_dir, $ff_name);
                 if (!move_uploaded_file($_FILES['file']['tmp_name'], $ff_dir . '/' . $ff_final))
                     throw new Exception('Upload failed.');
                 @chmod($ff_dir . '/' . $ff_final, 0644);

@@ -48,7 +48,7 @@ function wiki_tool_definitions(bool $with_memory = true, bool $with_skills = fal
     $defs = [
         [
             'name'        => 'wiki_list_pages',
-            'description' => 'List all pages in the current wiki space. Returns a JSON array of objects with "id", "path", "space", and "tags" (array, only present when non-empty) fields. Use this to find pages by tag or to discover what content exists before reading.',
+            'description' => 'List all pages in the current wiki space. Returns a JSON array of objects with "id", "path", "space", and "tags" (array, only present when non-empty) fields. Use this to find pages by tag or to discover what content exists before reading. Files in files libraries (uploaded documents, images, spreadsheets) are not pages and are not listed here — use wiki_list_library.',
             'params'      => ['type' => 'object', 'properties' => (object)[], 'required' => []],
         ],
         [
@@ -67,10 +67,31 @@ function wiki_tool_definitions(bool $with_memory = true, bool $with_skills = fal
         ],
         [
             'name'        => 'wiki_read_page',
-            'description' => 'Read the full content of a wiki page by its relative path. Not only Markdown: ".md" returns the markdown source, ".json" returns the raw JSON document — use this to read stored data such as sales figures before summarising or charting it — ".list" returns the structured list file (its "columns" are the fields of the list; a field of type "lookup" stores an array of item ids from the list whose page id is in its "lookup.list" — read that list to see what they are — and a "lookup_field" column is a read-only copy of another field of those items; a "number" holds a JSON number, a "boolean" (Yes/No) true or false; a "choice" with "taxonomy" takes the names of the items in that taxonomy folder (see wiki_get_taxonomy), and with "multiple" an array of them; "_comments" on an item is the comment log of that item — {id, by (user id), name, at (UTC time), text} entries, oldest first — not a field; a list with "track_changes": true records on each item "_created" and "_updated" (UTC times) and "_createdBy" / "_updatedBy" ({uid, name}) — who added the item and who last changed it, written by the wiki, not fields; wiki_update_list_item changes one item\'s fields or adds a comment to it, wiki_add_list_item adds a new item, and wiki_create_list creates a new list), and ".chat" returns the thread as JSON. Anything else is refused.',
+            'description' => 'Read the full content of a wiki page by its relative path. Not only Markdown: ".md" returns the markdown source, ".json" returns the raw JSON document — use this to read stored data such as sales figures before summarising or charting it — ".list" returns the structured list file (its "columns" are the fields of the list; a field of type "lookup" stores an array of item ids from the list whose page id is in its "lookup.list" — read that list to see what they are — and a "lookup_field" column is a read-only copy of another field of those items; a "number" holds a JSON number, a "boolean" (Yes/No) true or false; a "choice" with "taxonomy" takes the names of the items in that taxonomy folder (see wiki_get_taxonomy), and with "multiple" an array of them; "_comments" on an item is the comment log of that item — {id, by (user id), name, at (UTC time), text} entries, oldest first — not a field; a list with "track_changes": true records on each item "_created" and "_updated" (UTC times) and "_createdBy" / "_updatedBy" ({uid, name}) — who added the item and who last changed it, written by the wiki, not fields; wiki_update_list_item changes one item\'s fields or adds a comment to it, wiki_add_list_item adds a new item, and wiki_create_list creates a new list), and ".chat" returns the thread as JSON. Anything else is refused, and so is anything inside a files library — use wiki_fetch_file for those.',
             'params'      => [
                 'type'       => 'object',
                 'properties' => ['path' => ['type' => 'string', 'description' => 'Relative path to the page, e.g. Notes/Meeting.md']],
+                'required'   => ['path'],
+            ],
+        ],
+        [
+            'name'        => 'wiki_list_library',
+            'description' => 'Files libraries hold uploaded files — documents, PDFs, spreadsheets, images — that are not wiki pages. Without "path", lists the files libraries in the current space. With "path" (a library, or a folder inside one), lists its folders and files: each file with "name", "path", "size" (bytes), "type" (from its extension), "modified" and "url". Read a file with wiki_fetch_file. To point a person at a file, link its "url" in a page or chat, e.g. [Q3 report.pdf](getfile.php?path=…).',
+            'params'      => [
+                'type'       => 'object',
+                'properties' => ['path' => ['type' => 'string', 'description' => 'A files library or a folder inside one, e.g. "Files" or "Files/Reports". Omit to list the libraries.']],
+                'required'   => [],
+            ],
+        ],
+        [
+            'name'        => 'wiki_fetch_file',
+            'description' => 'Fetch one file from a files library, exactly as stored — nothing is converted or extracted. A text file (.txt, .csv, .md, .json, .xml, .html …) comes back as text in "content" (the first ' . (WIKI_AI_FILE_TEXT_MAX / 1024) . ' KB of a longer one, with "truncated": true). Any other file (PDF, Word, image …) comes back without its content unless you pass "as_base64": true, which returns it base64-encoded in "content", up to ' . (WIKI_AI_FILE_B64_MAX / 1048576) . ' MB — only useful if you can decode or pass on base64; it is not readable text. Always returns "name", "size", "type", "modified" and "url" (link that in a page or chat to let a person open the file).',
+            'params'      => [
+                'type'       => 'object',
+                'properties' => [
+                    'path'      => ['type' => 'string',  'description' => 'The file, inside a files library, e.g. Files/Reports/q3.csv (see wiki_list_library)'],
+                    'as_base64' => ['type' => 'boolean', 'description' => 'Return a non-text file base64-encoded. Default false.'],
+                ],
                 'required'   => ['path'],
             ],
         ],
@@ -96,6 +117,21 @@ function wiki_tool_definitions(bool $with_memory = true, bool $with_skills = fal
                     'content' => ['type' => 'string', 'description' => 'REQUIRED: the complete JSON document as a string. Must be valid JSON (object or array) and must not be empty.'],
                 ],
                 'required'   => ['path', 'content'],
+            ],
+        ],
+        [
+            'name'        => 'wiki_upload_file',
+            'description' => 'Save a file into a files library — a CSV export, a text or HTML report, or a file you were given base64-encoded. By default nothing is replaced: if the name is taken, the file is saved as "name (1).ext" and the result says so. Pass "overwrite": true only when you have been asked to replace the existing file — it is then replaced, and the old content is gone. "content" is text by default; pass "encoding": "base64" for anything else. Up to ' . (WIKI_AI_FILE_UPLOAD_MAX / 1048576) . ' MB. Folders inside the library that do not exist yet are created. Returns the saved "name", "path" and "url" (link it in a page or chat). For a wiki page use wiki_write_page instead. Only available when the AI user has editor role.',
+            'params'      => [
+                'type'       => 'object',
+                'properties' => [
+                    'path'     => ['type' => 'string', 'description' => 'The files library, or a folder inside it, to save into, e.g. "Files" or "Files/Exports" (see wiki_list_library)'],
+                    'name'     => ['type' => 'string', 'description' => 'File name with its extension, e.g. "Q3 sales.csv". No slashes; may not start with a dot.'],
+                    'content'  => ['type' => 'string', 'description' => 'The file\'s content: text, or base64 when "encoding" is "base64".'],
+                    'encoding' => ['type' => 'string', 'enum' => ['text', 'base64'], 'description' => '"text" (default) or "base64".'],
+                    'overwrite' => ['type' => 'boolean', 'description' => 'Replace a file of the same name instead of saving beside it. Default false. Only when asked to replace it.'],
+                ],
+                'required'   => ['path', 'name', 'content'],
             ],
         ],
         [
@@ -545,7 +581,14 @@ function parse_search_query(string $raw): array {
 // an install with SEARCH_ENGINE=sqlite and invisible on one without it.
 const WIKI_AI_SEARCH_EXTS = ['md', 'json'];
 
-const WIKI_AI_WRITE_TOOLS = ['wiki_write_page', 'wiki_write_json', 'wiki_update_list_item', 'wiki_add_list_item', 'wiki_create_list', 'wiki_add_tags', 'wiki_set_tags', 'wiki_mention_users', 'wiki_post_chat', 'wiki_rename_page', 'wiki_remember', 'wiki_forget'];
+// Files libraries (files_library.php). What one tool result may carry: a text file's text
+// up to the first, a non-text file base64-encoded up to the second (it is ~4/3 the size on
+// the wire, and every byte of it is paid for as input tokens), an upload up to the third.
+const WIKI_AI_FILE_TEXT_MAX   = 262144;    // 256 KB
+const WIKI_AI_FILE_B64_MAX    = 1048576;   // 1 MB
+const WIKI_AI_FILE_UPLOAD_MAX = 5242880;   // 5 MB
+
+const WIKI_AI_WRITE_TOOLS = ['wiki_write_page', 'wiki_write_json', 'wiki_upload_file', 'wiki_update_list_item', 'wiki_add_list_item', 'wiki_create_list', 'wiki_add_tags', 'wiki_set_tags', 'wiki_mention_users', 'wiki_post_chat', 'wiki_rename_page', 'wiki_remember', 'wiki_forget'];
 
 // ── Which wiki tools an AI user may use (US-0025) ─────────────────────────────────────
 // `ai_config.tools`: absent = every tool its role allows (every AI user before this, and a
@@ -627,6 +670,9 @@ const WIKI_AI_AUDIT_TOOLS = [
     // Only when it creates a page's chat, which is the create_chat action's entry in
     // audit.php made by an AI. Posting into a thread is a chat message, out of scope.
     'wiki_post_chat'     => ['page',       'target'],
+    // A file saved into a library: `attach`, as the upload_to_folder action is in audit.php.
+    // The object is the file as saved, which a collision can rename — taken from the result.
+    'wiki_upload_file'   => ['attachment', 'path'],
 ];
 
 /**
@@ -858,6 +904,13 @@ function _wiki_ai_audit(string $tool, array $input, $ai_user, $indexer, string $
     }
     elseif ($tool === 'wiki_create_list') $verb = 'create';
     elseif ($tool === 'wiki_post_chat') $verb = 'create';
+    elseif ($tool === 'wiki_upload_file') {
+        $saved = is_string($result) ? json_decode($result, true) : null;
+        // A replaced file is an update of what was there, not a new attachment.
+        $verb  = (is_array($saved) && !empty($saved['replaced'])) ? 'update' : 'attach';
+        if (is_array($saved) && !empty($saved['path'])) $rel = (string)$saved['path'];
+        elseif (($input['name'] ?? '') !== '') $rel = rtrim($rel, '/') . '/' . basename((string)$input['name']);
+    }
 
     $ctx = $GLOBALS['_wiki_audit_context'] ?? [];
     wiki_audit_set_context(array_merge($ctx, [
@@ -918,6 +971,10 @@ function _execute_ai_tool_dispatch($tool_name, $tool_input, $ai_user, $indexer, 
             $ext = pathinfo($rel, PATHINFO_EXTENSION);
             if (!in_array($ext, ['md', 'list', 'chat', 'json'], true)) return 'Error: only .md, .list, .chat and .json files can be read.';
             $abs = rtrim($space_dir, '/') . '/' . $rel;
+            // A library holds uploaded files, not pages — the rule the write tools keep too.
+            if (wiki_inside_files_library($abs)) {
+                return 'Error: "' . $rel . '" is in a files library, which holds uploaded files, not pages. Use wiki_fetch_file to read it.';
+            }
             if (!file_exists($abs) || !is_file($abs)) return 'Error: page not found.';
             $raw_read = (string)file_get_contents($abs);
             // A page's front matter is withheld unless an admin has enabled it. It is
@@ -979,6 +1036,15 @@ function _execute_ai_tool_dispatch($tool_name, $tool_input, $ai_user, $indexer, 
 
         case 'wiki_create_list':
             return wiki_ai_create_list($tool_input, $ai_user, $indexer, $space_dir);
+
+        case 'wiki_list_library':
+            return wiki_ai_list_library($tool_input, $space_dir);
+
+        case 'wiki_fetch_file':
+            return wiki_ai_fetch_file($tool_input, $space_dir);
+
+        case 'wiki_upload_file':
+            return wiki_ai_upload_file($tool_input, $ai_user, $space_dir);
 
         case 'wiki_write_json':
             if (($ai_user['role'] ?? 'reader') === 'reader') return 'Error: this AI user has read-only (reader) role and cannot write pages.';
@@ -1802,3 +1868,173 @@ function wiki_ai_update_list_item(array $input, $ai_user, $indexer, string $spac
     return "Item {$item_id} of {$rel} updated: " . implode(' and ', $what) . '. Pages generated from this list are re-rendered with the change.';
 }
 
+// ── Files libraries (wiki_list_library, wiki_fetch_file, wiki_upload_file) ─────────────
+// The rules are files_library.php's, shared with api.php's library actions, so a person's
+// upload and an AI's cannot drift: the name rule, never overwriting, the marker. Nothing
+// is extracted or converted — a file is listed, handed over as stored, or saved as given.
+
+/**
+ * [abs, library abs] for a Space-relative path inside a files library, or an `Error:`
+ * string. Any dot-segment is refused (`.git`, the marker itself), and an existing target
+ * must resolve inside its library, so a symlink cannot lead out of it.
+ */
+function _wiki_ai_lib_resolve(string $space_dir, string $path) {
+    $rel = trim(str_replace(['..', '\\'], ['', '/'], $path), '/');
+    if ($rel === '') return 'Error: path is required.';
+    foreach (explode('/', $rel) as $seg) {
+        if ($seg !== '' && $seg[0] === '.') return 'Error: names starting with a dot are not allowed in a path.';
+    }
+    $abs = rtrim($space_dir, '/') . '/' . preg_replace('#/+#', '/', $rel);
+    $lib = wiki_lib_root($abs);
+    if ($lib === null) {
+        return 'Error: "' . $rel . '" is not in a files library. Call wiki_list_library without a path to see the libraries in this space.';
+    }
+    if (file_exists($abs)) {
+        $real = realpath($abs); $lib_real = realpath($lib);
+        if ($real === false || $lib_real === false || ($real !== $lib_real && strpos($real, $lib_real . '/') !== 0)) {
+            return 'Error: "' . $rel . '" is not in a files library.';
+        }
+    }
+    return [$abs, $lib];
+}
+
+/** Space-relative form of an absolute path inside $space_dir. */
+function _wiki_ai_lib_rel(string $space_dir, string $abs): string {
+    return ltrim(substr($abs, strlen(rtrim($space_dir, '/'))), '/');
+}
+
+function _wiki_ai_lib_json(array $data): string {
+    return json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+}
+
+function wiki_ai_list_library(array $input, string $space_dir): string {
+    $path = trim((string)($input['path'] ?? ''));
+    if ($path === '') {
+        $libs = wiki_lib_find($space_dir);
+        if (!$libs) return 'This space has no files libraries.';
+        return _wiki_ai_lib_json(['libraries' => $libs]);
+    }
+    $r = _wiki_ai_lib_resolve($space_dir, $path);
+    if (is_string($r)) return $r;
+    [$dir] = $r;
+    if (!is_dir($dir)) return 'Error: "' . _wiki_ai_lib_rel($space_dir, $dir) . '" is not a folder in a files library.';
+    $cap = 500; $dirs = []; $files = []; $more = 0;
+    foreach (@scandir($dir) ?: [] as $e) {
+        if ($e === '.' || $e === '..' || $e[0] === '.') continue;
+        $abs = $dir . '/' . $e;
+        if (count($dirs) + count($files) >= $cap) { $more++; continue; }
+        // `kind` is folder or file; `type` is a file's media type, as the description says.
+        if (is_dir($abs)) {
+            $dirs[] = ['kind' => 'folder', 'name' => $e, 'path' => _wiki_ai_lib_rel($space_dir, $abs)];
+        } elseif (is_file($abs)) {
+            $files[] = ['kind' => 'file', 'name' => $e, 'path' => _wiki_ai_lib_rel($space_dir, $abs),
+                        'size' => filesize($abs), 'type' => wiki_lib_mime($e),
+                        'modified' => gmdate('c', filemtime($abs)), 'url' => wiki_lib_file_url($abs)];
+        }
+    }
+    $cmp = fn($a, $b) => strnatcasecmp($a['name'], $b['name']);
+    usort($dirs, $cmp); usort($files, $cmp);
+    $rows = array_merge($dirs, $files);
+    $out = ['path' => _wiki_ai_lib_rel($space_dir, $dir), 'items' => $rows];
+    if ($more) $out['more'] = $more . ' more items not listed';
+    if (!$rows) $out['note'] = 'This folder is empty.';
+    return _wiki_ai_lib_json($out);
+}
+
+function wiki_ai_fetch_file(array $input, string $space_dir): string {
+    $r = _wiki_ai_lib_resolve($space_dir, (string)($input['path'] ?? ''));
+    if (is_string($r)) return $r;
+    [$abs] = $r;
+    if (!is_file($abs)) return 'Error: no file at "' . _wiki_ai_lib_rel($space_dir, $abs) . '".';
+    $size = (int)filesize($abs);
+    $name = basename($abs);
+    $out = ['name' => $name, 'path' => _wiki_ai_lib_rel($space_dir, $abs), 'size' => $size,
+            'type' => wiki_lib_mime($name), 'modified' => gmdate('c', filemtime($abs)),
+            'url' => wiki_lib_file_url($abs)];
+    // Text is decided from the bytes, not the extension: no NUL, and valid UTF-8 in the
+    // part that would be returned (cut on a character boundary).
+    $head    = (string)@file_get_contents($abs, false, null, 0, min($size, WIKI_AI_FILE_TEXT_MAX));
+    $is_text = !str_contains($head, "\0") && mb_check_encoding(mb_strcut($head, 0, strlen($head), 'UTF-8'), 'UTF-8');
+    if ($is_text) {
+        $out['encoding'] = 'text';
+        $out['content']  = $size > WIKI_AI_FILE_TEXT_MAX ? mb_strcut($head, 0, WIKI_AI_FILE_TEXT_MAX, 'UTF-8') : $head;
+        if ($size > WIKI_AI_FILE_TEXT_MAX) $out['truncated'] = true;
+        return _wiki_ai_lib_json($out);
+    }
+    if (empty($input['as_base64'])) {
+        $out['note'] = 'Not a text file, so its content is not included. Pass "as_base64": true to receive it base64-encoded'
+                     . ' (up to ' . (WIKI_AI_FILE_B64_MAX / 1048576) . ' MB), or link "url" to let a person open it.';
+        return _wiki_ai_lib_json($out);
+    }
+    if ($size > WIKI_AI_FILE_B64_MAX) {
+        return 'Error: "' . $name . '" is ' . round($size / 1048576, 1) . ' MB, over the ' . (WIKI_AI_FILE_B64_MAX / 1048576)
+             . ' MB limit for base64. Link its url instead: ' . $out['url'];
+    }
+    $out['encoding'] = 'base64';
+    $out['content']  = base64_encode((string)file_get_contents($abs));
+    return _wiki_ai_lib_json($out);
+}
+
+function wiki_ai_upload_file(array $input, array $ai_user, string $space_dir): string {
+    if (($ai_user['role'] ?? 'reader') === 'reader') return 'Error: this AI user has read-only (reader) role and cannot save files.';
+    $r = _wiki_ai_lib_resolve($space_dir, (string)($input['path'] ?? ''));
+    if (is_string($r)) return $r;
+    [$dir, $lib] = $r;
+    if (file_exists($dir) && !is_dir($dir)) return 'Error: "path" must be a library or a folder in one, not a file.';
+    $name = wiki_lib_clean_name(basename(str_replace('\\', '/', (string)($input['name'] ?? ''))));
+    if ($name === '') return 'Error: "name" is required, with no slashes, and may not start with a dot.';
+    if (!array_key_exists('content', $input) || !is_string($input['content'])) return 'Error: "content" is required.';
+    $encoding = (string)($input['encoding'] ?? 'text');
+    if ($encoding === 'base64') {
+        $bytes = base64_decode(preg_replace('/\s+/', '', $input['content']), true);
+        if ($bytes === false) return 'Error: "content" is not valid base64. Nothing was saved.';
+    } elseif ($encoding === 'text') {
+        $bytes = $input['content'];
+    } else {
+        return 'Error: "encoding" must be "text" or "base64".';
+    }
+    if ($bytes === '') return 'Error: "content" is empty. Nothing was saved.';
+    if (strlen($bytes) > WIKI_AI_FILE_UPLOAD_MAX) {
+        return 'Error: the file is ' . round(strlen($bytes) / 1048576, 1) . ' MB, over the ' . (WIKI_AI_FILE_UPLOAD_MAX / 1048576) . ' MB limit. Nothing was saved.';
+    }
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) return 'Error: could not create the folder. Nothing was saved.';
+    // The folder exists now: check again that it is really inside the library.
+    $real = realpath($dir); $lib_real = realpath($lib);
+    if ($real === false || $lib_real === false || ($real !== $lib_real && strpos($real, $lib_real . '/') !== 0)) {
+        return 'Error: that folder is not in a files library. Nothing was saved.';
+    }
+    $overwrite = filter_var($input['overwrite'] ?? false, FILTER_VALIDATE_BOOLEAN);
+    $replaced  = false;
+    if ($overwrite) {
+        // Replace only when asked. Written beside it first and renamed over it, so a write
+        // that fails part-way leaves the old file as it was, and a reader never sees half.
+        $final  = $name;
+        $target = $dir . '/' . $final;
+        if (is_dir($target)) return 'Error: "' . $final . '" is a folder, which is never replaced. Nothing was saved.';
+        $replaced = file_exists($target) || is_link($target);
+        $tmp = @tempnam($dir, '.upload-');
+        if ($tmp === false) return 'Error: could not save the file. Nothing was saved.';
+        if (@file_put_contents($tmp, $bytes) !== strlen($bytes)) {
+            @unlink($tmp); return 'Error: could not write the whole file. Nothing was saved.';
+        }
+        @chmod($tmp, 0644);
+        if (!@rename($tmp, $target)) { @unlink($tmp); return 'Error: could not replace the file. Nothing was changed.'; }
+    } else {
+        // Never overwrite: 'x' fails if another writer took the name since it was chosen.
+        $fh = null; $final = '';
+        for ($try = 0; $try < 5 && !$fh; $try++) {
+            $final = wiki_lib_unique_name($dir, $name);
+            $fh = @fopen($dir . '/' . $final, 'x');
+        }
+        if (!$fh) return 'Error: could not save the file. Nothing was saved.';
+        $ok = fwrite($fh, $bytes) === strlen($bytes);
+        fclose($fh);
+        if (!$ok) { @unlink($dir . '/' . $final); return 'Error: could not write the whole file. Nothing was saved.'; }
+        @chmod($dir . '/' . $final, 0644);
+    }
+    $abs = $dir . '/' . $final;
+    $out = ['saved' => $final, 'path' => _wiki_ai_lib_rel($space_dir, $abs), 'size' => strlen($bytes), 'url' => wiki_lib_file_url($abs)];
+    if ($replaced) $out['replaced'] = 'The existing "' . $final . '" was replaced.';
+    if ($final !== $name) $out['renamed'] = 'A file named "' . $name . '" already existed, so this was saved as "' . $final . '". Pass "overwrite": true to replace it instead — only if asked to.';
+    return _wiki_ai_lib_json($out);
+}

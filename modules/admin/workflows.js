@@ -254,10 +254,16 @@ const wirePathFields = (root) => {
 // Where a chat-posting action posts: the page's own chat, or the thread in the path box.
 // Ticking the box hides the path — the two are one choice, and a path left visible next to
 // a ticked box reads as though both apply. Toggled by the delegated listener in openForm.
-const threadChoice = (a, id, labelKey, phKey, ph) => `
-    <label class="wf-check"><input type="checkbox" id="${id('pagechat')}" class="wf-pagechat" data-box="${id('chatbox')}" ${a.page_chat ? 'checked' : ''}> ${t(labelKey)}</label>
-    <div id="${id('chatbox')}" class="${a.page_chat ? 'hidden' : ''}">
-        ${pathField(id('chat'), a.chat || '', phKey ? t(phKey) : ph, 'chat')}
+//
+// One wrapper for the box and the path, so the pair sits in the form grid's wide field column:
+// as two grid items the path wrapped into the 160px label column, cutting its placeholder off.
+const threadChoice = (a, id, labelKey, phKey, ph, hintKey = null) => `
+    <div class="wf-thread">
+        <label class="wf-check"><input type="checkbox" id="${id('pagechat')}" class="wf-pagechat" data-box="${id('chatbox')}" ${a.page_chat ? 'checked' : ''}> ${t(labelKey)}</label>
+        <div id="${id('chatbox')}" class="${a.page_chat ? 'hidden' : ''}">
+            ${pathField(id('chat'), a.chat || '', phKey ? t(phKey) : ph, 'chat')}
+        </div>
+        ${hintKey ? `<p class="form-hint wf-thread-hint">${t(hintKey)}</p>` : ''}
     </div>`;
 
 // A switched-off AI user stays choosable — an existing workflow must not lose its choice —
@@ -293,7 +299,7 @@ const actionFields = (a, i) => {
                 <label>${t('admin.wf.ai.prompt')}</label>
                 <textarea id="${id('prompt')}" class="form-control" rows="5" placeholder="${t('admin.wf.ai.prompt-ph')}">${esc(a.prompt || '')}</textarea>
                 <label>${t('admin.wf.ai.chat')}</label>
-                ${threadChoice(a, id, 'admin.wf.ai.page-chat', 'admin.wf.ai.chat-ph')}`;
+                ${threadChoice(a, id, 'admin.wf.ai.page-chat', 'admin.wf.ai.chat-ph', null, 'admin.wf.ai.chat-hint')}`;
         case 'chat':
             return `<label>${t('admin.wf.chat.thread')}</label>
                 ${threadChoice(a, id, 'admin.wf.chat.page-chat', null, 'Team/General.chat')}

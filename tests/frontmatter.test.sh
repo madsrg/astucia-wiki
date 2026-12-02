@@ -245,6 +245,16 @@ assert_not_contains "the block's comment is not the title" 'do not publish' "$by
 assert_contains     "  the real header"           '# Quarterly Report' "$bytag"
 
 # Mentions. `@Admin` inside a block is metadata, not somebody being written to.
+# The page was last written on disk above, not saved by Admin — but the index still names
+# Admin from the earlier save, and a page you saved last is not a mention of you
+# (mentions.php). Record it as written outside the wiki, which is what happened.
+python3 - "$WIKI_PAGES/Main/index.json" <<'PY'
+import json, sys
+p = sys.argv[1]; ix = json.load(open(p))
+for v in ix.values():
+    if v.get("path") == "Docs/Report.md": v.pop("updatedBy", None)
+json.dump(ix, open(p, "w"))
+PY
 ment=$(get_as "$JAR" 'api.php?action=get_mentions&name=Admin&uid=1')
 assert_contains     "a mention in the body counts" 'Report.md' "$ment"
 fixture_page 'Main/Docs/MetaOnly.md' '---

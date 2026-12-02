@@ -13,6 +13,8 @@ if (is_file(__DIR__ . '/realtime.php')) require_once __DIR__ . '/realtime.php';
 // Workflows hook the same funnel, for the same reason: every content write already comes
 // through here, so a trigger cannot miss a write path. See workflows.php.
 if (is_file(__DIR__ . '/workflows.php')) require_once __DIR__ . '/workflows.php';
+// The files-library rules, shared by api.php's library actions and the AI tools.
+require_once __DIR__ . '/files_library.php';
 // The tag policy lives on the same funnel: updateTags() is where every tag write arrives.
 require_once __DIR__ . '/taxonomy.php';
 // …and the per-Space front-matter `tags:` sync, which follows every tag change.

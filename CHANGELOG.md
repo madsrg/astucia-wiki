@@ -6,6 +6,60 @@ Versions follow [CalVer](https://calver.org/) — `YYYY.M.MICRO`.
 
 ## [Unreleased]
 
+## [2026.12.2] — 2026-12-02
+
+### Added
+- **AI users can work with files libraries.** Three new tools: `wiki_list_library` lists a
+  Space's libraries and their folders and files (size, type, date, a link);
+  `wiki_fetch_file` hands a file over exactly as stored — a text file as text, anything else
+  base64-encoded only when asked (up to 1 MB), never converted or extracted; and
+  `wiki_upload_file` saves a file into a library, text or base64, up to 5 MB. Uploads follow
+  the rules a person's do: by default nothing is overwritten (a clash is saved as
+  `name (1).ext`) — an AI replaces a file only with an explicit `overwrite: true`, and never a
+  folder — no names starting with a dot, editor role only, refused in a read-only Space, recorded in
+  the audit log. Like every tool they can be unticked per AI user, and MCP clients get them
+  too.
+- **AI run logs say how long each call to the model took.** The usage table in a job's log
+  and in `/debug` has a time per call, the time spent waiting for the model against the
+  whole run, and — new — a row for the call that failed, saying after how long and with
+  what (`FAILED after 100.2 s (HTTP 504, not JSON)`). Before, the failed call was simply
+  missing. With a model behind a proxy or tunnel, a failure at the same number of seconds
+  every time points at the proxy's time limit rather than the model.
+- **AI run logs list the tools each call asked for.** Under each call in a job's log, and in a
+  Tools column in `/debug`: the tool, what it acted on (a page path, a search query, a chat),
+  how long it took, and the error if it failed — plus a one-line summary such as
+  `5 tool calls, 0.4 s — wiki_read_page ×3, wiki_write_page ×2 (1 failed)`. Page and message
+  contents are never shown.
+- **Page Chat on a phone.** On mobile a Markdown page shows the Page Chat button instead of
+  the knowledge-graph one. It opens the page's thread full-screen in place of the page, and
+  a button on the thread goes back to the page, so you can switch back and forth. Quote in
+  chat and Ask AI from a selection land in that thread too. The side panel is not used on
+  mobile, where it would cover the page.
+
+### Security
+- **Mercure 1.1.7** in the Docker image and as `install-mercure.sh`'s recommendation. It
+  fixes 13 vulnerabilities in the realtime hub, several of them reachable through the wiki's
+  proxy — a signed-in user could stall the hub or exhaust its memory, and requests could hold
+  connections open. The installer now warns about anything older than 1.1.7. Verified
+  against the real hub: Space isolation, the Caddyfiles, idle streams. **Bare-metal installs:
+  re-run `sudo ./tools/install-mercure.sh 1.1.7`** — keys and ports are kept.
+
+### Fixed
+- **Opening a files library on a phone closes the menu**, as opening a page does, and so
+  does tapping a folder of more than 100 pages in the tree, which opens its list of pages.
+  The menu used to stay open over the list, so the files could not be browsed.
+- **`wiki_read_page` no longer reads a file inside a files library.** It could read a `.md`
+  or `.json` stored in one if the AI knew the exact path, while every writing tool already
+  refused libraries. It now points at `wiki_fetch_file`.
+- **Naming yourself is not a mention.** A page you saved yourself no longer appears in your
+  My Mentions or the unread badge because it contains your own `@name`, and neither does
+  your own chat message naming you. When somebody else saves the page, it counts as their
+  mention of you, as before.
+- **The workflow editor's "Post the reply in" box is full width again**, and says what it is
+  for: where the AI user's reply is posted, and that leaving it empty keeps the reply only in
+  the workflow's History. The box had been squeezed into the label column, cutting its text
+  off. The chat action's thread box had the same problem.
+
 ## [2026.12.1] — 2026-12-01
 
 ### Added
