@@ -53,7 +53,8 @@ in one place · avatars for AI users and people · an **MCP server** so other to
 so your AI users can use theirs · **governance**: choose which wiki tools each AI user may
 use, set **daily token limits** for all AI users and for each one, **pause every AI user
 at once** with one switch, and let an AI user read token usage and job status for
-scheduled reports.
+scheduled reports · AI users can **list, fetch and save files in files libraries** · run logs
+that show each call's tokens, time and the tools it used.
 
 **Workflows** — "when this happens to a page, do that", set up by administrators: when a
 page is created, updated, renamed, deleted or tagged, or a front-matter field such as
@@ -84,8 +85,10 @@ whether it is working, and **Wiki Info** lists every version this install is run
 all you need. Without one, put `cert.pem` and `key.pem` in `/data/tls/` (or set
 `TLS_SELF_SIGNED=true`) and publish port 443: the image serves HTTPS with HTTP/2 itself.
 
-> **This image bundles Mercure 1.1.6**, the current release, and runs on **PHP 8.5.12**, the
-> security release of 21 October 2026. 1.1.6 is built on Caddy 2.11.8, which fixes its idle
+> **This image bundles Mercure 1.1.7**, the current release, and runs on **PHP 8.5.13**
+> (19 November 2026). 1.1.7 fixes thirteen vulnerabilities in the hub, several of them
+> reachable by a signed-in user through the wiki — stalling the hub, exhausting its memory, or
+> holding connections open; 1.1.6 is built on Caddy 2.11.8, which fixes its idle
 > write timeouts; 1.1.5 is built with a Go release that stops trusting
 > compromised intermediate certificates; 1.1.4 closed two authorization gaps in the hub; 1.1.0 fixed a request any signed-in user could send to make the hub
 > allocate about 1 GiB of memory, on top of the earlier fixes in 1.0.2 (ten
@@ -100,7 +103,7 @@ docker run -d \
     --restart=always \
     -p 8080:80 \
     -v /srv/astucia-wiki/data:/data \
-    madsrotwitt/astucia-wiki:2026.12.1
+    madsrotwitt/astucia-wiki:2026.12.2
 ```
 
 Open <http://localhost:8080>. A fresh install creates a Space called **Main** with a start
@@ -126,7 +129,7 @@ docker run -d \
     -p 8080:80 \
     -v /srv/astucia-wiki/data:/data \
     --env-file /srv/astucia-wiki/wiki.env \
-    madsrotwitt/astucia-wiki:2026.12.1
+    madsrotwitt/astucia-wiki:2026.12.2
 ```
 
 Docker parses that file itself, not a shell: **do not quote values** (`APP_TITLE=My Wiki`, not
@@ -136,7 +139,7 @@ value. Back the file up separately from the data volume; it may hold mail creden
 ## Podman
 
 The same image runs under Podman — name the registry in full,
-`docker.io/madsrotwitt/astucia-wiki:2026.12.1`. For a rootless install with a host
+`docker.io/madsrotwitt/astucia-wiki:2026.12.2`. For a rootless install with a host
 directory, add `--userns=keep-id:uid=82,gid=82 --user 0` so your files stay yours. The
 repository ships a ready-made Quadlet unit, `docker/astucia-wiki.container`, for running it
 as a systemd service with `podman auto-update`; see *With Podman* in `DOCKER.md`.
