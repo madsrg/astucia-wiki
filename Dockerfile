@@ -50,7 +50,7 @@ RUN apk add --no-cache nginx supervisor git tzdata shadow sqlite-libs libzip ope
 # oblige everyone who runs this image to publish those changes to their own users. The
 # wiki itself is unaffected either way: upstream states the licence "applies only to the
 # hub server itself, not to software using this hub", and it runs as a separate process.
-ARG MERCURE_VERSION=1.1.7
+ARG MERCURE_VERSION=1.1.8
 ARG TARGETARCH
 RUN set -eux; \
     case "$TARGETARCH" in \

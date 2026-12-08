@@ -5,7 +5,7 @@
 # =============================================================================
 # Install, configure and run the Mercure hub as a systemd service.
 #
-#   sudo ./tools/install-mercure.sh 1.1.7
+#   sudo ./tools/install-mercure.sh 1.1.8
 #
 # The wiki's realtime push needs a Mercure hub. The Docker image bundles one; this is
 # the equivalent for a bare-metal install. It downloads the release, verifies its
@@ -18,7 +18,7 @@
 # one key either wiki can sign tickets the other's hub accepts. For several wikis on one
 # machine, give each its own *instance*:
 #
-#   sudo MERCURE_INSTANCE=team ./tools/install-mercure.sh 1.1.7
+#   sudo MERCURE_INSTANCE=team ./tools/install-mercure.sh 1.1.8
 #
 # Without MERCURE_INSTANCE the script works on the default instance — the single-wiki
 # layout this script has always written (/etc/mercure, mercure.service).
@@ -88,7 +88,7 @@ usage() {
 Usage: sudo [MERCURE_INSTANCE=<name>] $0 <version>
 
   <version>   Mercure release to install, without the leading 'v'. For example:
-                sudo $0 1.1.7
+                sudo $0 1.1.8
               Releases: https://github.com/dunglas/mercure/releases
 
               The wiki mints Mercure 1.0 access tokens (OAuth 2.0), which a 0.x hub
@@ -98,9 +98,9 @@ Usage: sudo [MERCURE_INSTANCE=<name>] $0 <version>
               1.1.2 fixes how a hub behind a proxy names itself, 1.1.4 closes two
               authorization gaps (1.1.3 was never released), 1.1.5 is built with
               a Go release that fixes certificate validation, 1.1.6 is built on
-              Caddy 2.11.8, which fixes idle write timeouts, and 1.1.7 fixes thirteen
-              vulnerabilities, several of them reachable through the wiki's proxy —
-              so 1.1.7 is what to install.
+              Caddy 2.11.8, which fixes idle write timeouts, 1.1.7 fixes thirteen
+              vulnerabilities, several of them reachable through the wiki's proxy, and
+              1.1.8 makes publishing faster — so 1.1.8 is what to install.
 
   One hub serves one wiki. Running several wikis on this machine? Give each its own
   instance with MERCURE_INSTANCE=<name>. Without it, the default instance is used.
@@ -116,17 +116,17 @@ case "$VERSION" in
     -h|--help) usage ;;
     v*) VERSION="${VERSION#v}" ;;   # tolerate 'v1.0.2'
 esac
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || die "'$VERSION' is not a version like 1.1.7"
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] || die "'$VERSION' is not a version like 1.1.8"
 # Refused rather than installed and left to fail at the first publish: the wiki signs
 # OAuth 2.0 access tokens (typ at+jwt, iss, aud, authorization_details), and a 0.x hub
 # answers 401 to every one of them while looking perfectly healthy from the outside.
 case "$VERSION" in
     0.*) die "Mercure $VERSION is too old for this wiki — it needs 1.0.0 or newer, whose
-      access-token format the wiki signs. Install 1.1.7 or later." ;;
+      access-token format the wiki signs. Install 1.1.8 or later." ;;
     1.0.1) die "Mercure 1.0.1 was tagged but never released — its build failed on 32-bit
-      platforms, so there are no binaries to download. Install 1.1.7." ;;
+      platforms, so there are no binaries to download. Install 1.1.8." ;;
     1.1.3) die "Mercure 1.1.3 was tagged but never released — its fixes shipped in 1.1.4,
-      so there are no binaries to download. Install 1.1.7." ;;
+      so there are no binaries to download. Install 1.1.8." ;;
 esac
 
 # An instance name becomes part of a directory, a systemd unit, a user name and a cookie
@@ -153,6 +153,8 @@ fi
 # subscribe requests with a body could hold connections, and unauthenticated requests
 # wrote log lines 230 times the usual size. (Its compatibility-mode, audience, HTTP/3,
 # history and subscription-API fixes do not reach this setup.)
+# 1.1.8 is not the floor: faster token checks and subscriber writes, and a dependency
+# (go-jose v3) dropped that the hub never used to check tokens — nothing reachable here.
 # Older 1.0.x still speaks the protocol this wiki signs for, so this is a warning rather
 # than a refusal — the line being: refuse what cannot work, warn about what works but
 # should not be run.

@@ -85,8 +85,10 @@ whether it is working, and **Wiki Info** lists every version this install is run
 all you need. Without one, put `cert.pem` and `key.pem` in `/data/tls/` (or set
 `TLS_SELF_SIGNED=true`) and publish port 443: the image serves HTTPS with HTTP/2 itself.
 
-> **This image bundles Mercure 1.1.7**, the current release, and runs on **PHP 8.5.13**
-> (19 November 2026). 1.1.7 fixes thirteen vulnerabilities in the hub, several of them
+> **This image bundles Mercure 1.1.8**, the current release, and runs on **PHP 8.5.13**
+> (19 November 2026). 1.1.8 makes publishing faster and no longer contains the go-jose v3
+> library container scanners flag (the hub never used it to check tokens); 1.1.7 fixes
+> thirteen vulnerabilities in the hub, several of them
 > reachable by a signed-in user through the wiki — stalling the hub, exhausting its memory, or
 > holding connections open; 1.1.6 is built on Caddy 2.11.8, which fixes its idle
 > write timeouts; 1.1.5 is built with a Go release that stops trusting
