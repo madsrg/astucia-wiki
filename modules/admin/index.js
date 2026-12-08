@@ -2029,6 +2029,13 @@ const openAiUserForm = async (u) => {
                     <button type="button" id="ai-f-regen-btn" class="btn btn-sm btn-secondary">${t('admin.ai.regen-btn')}</button>
                 </div>
                 <p class="admin-ai-token-hint">${t('admin.ai.token-hint')}</p>` : `<p class="form-hint">${t('admin.ai.token-on-save')}</p>`}
+                <div class="form-group">
+                    <label class="admin-ai-switch-row admin-ai-switch-boxed">
+                        <input type="checkbox" id="ai-f-rest-api" class="space-settings-switch" ${cfg.rest_api ? 'checked' : ''}>
+                        <span>${t('admin.ai.rest-api-label')}</span>
+                    </label>
+                    <p class="form-hint">${t('admin.ai.rest-api-hint')}</p>
+                </div>
             </div>
         </div>`;
 
@@ -2260,6 +2267,7 @@ const saveAiUser = async (uid) => {
     const temperature      = parseFloat(document.getElementById('ai-f-temperature')?.value || '0.7');
     const max_tokens       = parseInt(document.getElementById('ai-f-tokens')?.value || '4096', 10);
     const daily_token_limit = Math.max(0, parseInt(document.getElementById('ai-f-daily-limit')?.value || '0', 10) || 0);
+    const rest_api = !!document.getElementById('ai-f-rest-api')?.checked;
     const always_background = !!document.getElementById('ai-f-background')?.checked;
     const enabledBox        = document.getElementById('ai-f-enabled');
     const reasoning_effort  = document.getElementById('ai-f-effort')?.value || '';
@@ -2294,7 +2302,7 @@ const saveAiUser = async (uid) => {
         // Only when the form drew the switch, so the server keeps what it has otherwise.
         ...(enabledBox ? { disabled: enabledBox.checked ? '0' : '1' } : {}),
         spaces: JSON.stringify(spaces),
-        ai_config: JSON.stringify({ connection_id, avatar, model, system_prompt, system_prompt_space, system_prompt_page, context_messages, temperature, max_tokens, daily_token_limit, always_background, reasoning_effort, memory, skills, mcp_server_ids, mcp_instructions, tools }),
+        ai_config: JSON.stringify({ connection_id, avatar, model, system_prompt, system_prompt_space, system_prompt_page, context_messages, temperature, max_tokens, daily_token_limit, rest_api, always_background, reasoning_effort, memory, skills, mcp_server_ids, mcp_instructions, tools }),
     }, 'POST');
 
     saveBtn.disabled = false;

@@ -48,12 +48,21 @@ if ($ai_auth_user && !empty($ai_auth_user['is_ai']) && wiki_ai_paused()) {
     echo json_encode(['success' => false, 'paused' => true, 'message' => wiki_ai_paused_text()]);
     exit;
 }
+// An AI user's token reaches REST only when an administrator allowed it (wiki_ai_rest_allowed);
+// mcp.php, where every guard applies, is its door otherwise.
+if ($ai_auth_user && !wiki_ai_rest_allowed($ai_auth_user)) {
+    header('HTTP/1.1 403 Forbidden');
+    header('Content-Type: application/json');
+    echo json_encode(['success' => false, 'rest_refused' => true, 'message' => wiki_ai_rest_refused_text()]);
+    exit;
+}
 
 // --- Role-based access control ---
 function get_current_role() {
     global $ai_auth_user;
     if (!AUTHENTICATION_ENABLED) return 'admin';
-    if ($ai_auth_user) return $ai_auth_user['role'] ?? 'editor';
+    // An AI user with no writing tool ticked is a reader on REST (wiki_ai_rest_role).
+    if ($ai_auth_user) return wiki_ai_rest_role($ai_auth_user);
     return $_SESSION['user']['role'] ?? 'reader';
 }
 
@@ -6828,6 +6837,14 @@ if (isset($_REQUEST['action'])) {
                             'mcp_instructions'  => (array)($ai_cfg_in['mcp_instructions'] ?? $ec['mcp_instructions'] ?? []),
                             'avatar'            => $ai_avatar ?? (string)($ec['avatar'] ?? ''),
                         ];
+                        // REST API access for this AI user's token (wiki_ai_rest_allowed): off
+                        // unless ticked. Not sent = keep what is stored.
+                        if (!empty($ai_cfg_in['rest_api'] ?? $ec['rest_api'] ?? false)) $nc['rest_api'] = true;
+                        // Who opened (or closed) the wider door for an AI user's token is worth a line.
+                        if (!empty($nc['rest_api']) !== !empty($ec['rest_api'])) {
+                            wiki_audit_log('update', 'success', ['object' => $ai_name, 'object_type' => 'ai_user',
+                                'object_id' => (string)$ai_uid, 'change_type' => !empty($nc['rest_api']) ? 'ai_rest_allowed' : 'ai_rest_refused']);
+                        }
                         // The wiki tools it may use (US-0025). Not sent = keep what is stored,
                         // re-judged against the role it has now; every tool = no key at all.
                         $ai_tools = wiki_ai_tools_normalize(array_key_exists('tools', $ai_cfg_in)
@@ -6871,7 +6888,8 @@ if (isset($_REQUEST['action'])) {
                             'mcp_instructions' => (array)($ai_cfg_in['mcp_instructions'] ?? []),
                             'avatar'           => $ai_avatar ?? '',
                         ] + (($ai_tools_new = wiki_ai_tools_normalize($ai_cfg_in['tools'] ?? null, $ai_role)) !== null
-                            ? ['tools' => $ai_tools_new] : []),
+                            ? ['tools' => $ai_tools_new] : [])
+                          + (!empty($ai_cfg_in['rest_api']) ? ['rest_api' => true] : []),
                     ], $new_ai_token);
                 }
                 file_put_contents(WIKI_SYSTEM_DATA . 'users.json', json_encode($uf_sai, JSON_PRETTY_PRINT));

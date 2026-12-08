@@ -29,7 +29,7 @@ fixture_users '{"users":[
  {"uid":2,"name":"Eve","role":"editor","auth":"otp","email":"eve@example.com","spaces":["Customers"]},
  {"uid":3,"name":"Carl","role":"editor","auth":"otp","email":"carl@example.com","spaces":["Customers","CRM"]},
  {"uid":-7,"name":"Bot","role":"editor","is_ai":true,"service_token":"wk_ai_testbot",
-  "ai_config":{"provider":"openai","api_url":"http://127.0.0.1:9/x","api_key":"k","model":"m"}}]}'
+  "ai_config":{"provider":"openai","api_url":"http://127.0.0.1:9/x","api_key":"k","model":"m","rest_api":true}}]}'
 ADMIN=$WIKI_ROOT/admin.jar; EVE=$WIKI_ROOT/eve.jar; CARL=$WIKI_ROOT/carl.jar
 fixture_login "$ADMIN" "uid=1&name=Admin&role=admin&auth=otp"
 fixture_login "$EVE"   "uid=2&name=Eve&role=editor&auth=otp&spaces=Customers"

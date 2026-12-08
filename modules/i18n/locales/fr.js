@@ -1025,6 +1025,8 @@ export default {
     'admin.ai.copy-btn': 'Copier',
     'admin.ai.token-copied': 'Jeton de service copié',
     'admin.ai.token-hint': 'Seule une empreinte du jeton est conservée : il ne peut pas être réaffiché. Perdu ? Régénérez-le — l’ancien cesse de fonctionner aussitôt, et le nouveau est affiché une fois.',
+    'admin.ai.rest-api-label': 'Autoriser l\'accès à l\'API REST avec ce jeton',
+    'admin.ai.rest-api-hint': 'Désactivé : un programme externe utilisant le jeton de cet utilisateur IA n\'atteint que le point d\'accès MCP (<code>mcp.php</code>), où s\'appliquent son choix d\'outils, la pause et toutes les règles. Activé : il peut aussi utiliser l\'API REST (<code>api.php</code>) et récupérer des fichiers (<code>getfile.php</code>) — en lecteur si aucun outil d\'écriture n\'est coché. Les exécutions IA propres au wiki n\'en ont pas besoin.',
     'admin.token.title': 'Enregistrez ce jeton maintenant',
     'admin.token.warn': 'C’est la seule fois que le jeton de {name} est affiché. Copiez-le et conservez-le en lieu sûr, par exemple dans un gestionnaire de mots de passe. Le wiki n’en garde qu’une empreinte et ne peut pas le réafficher — s’il est perdu, régénérez-le.',
     'admin.token.usage': 'Envoyez-le dans l’en-tête Authorization: Bearer <token>.',

@@ -41,7 +41,7 @@ LLM_PID=$!
 trap 'kill "$LLM_PID" 2>/dev/null; fixture_stop' EXIT
 until curl -sf --max-time 2 -X POST "http://127.0.0.1:$LLM_PORT/" -d x >/dev/null 2>&1; do sleep 0.1; done
 : > "$LLM_DIR/calls"
-CFG="\"ai_config\":{\"provider\":\"openai\",\"api_url\":\"http://127.0.0.1:$LLM_PORT/v1/chat/completions\",\"api_key\":\"k\",\"model\":\"m\"}"
+CFG="\"ai_config\":{\"provider\":\"openai\",\"api_url\":\"http://127.0.0.1:$LLM_PORT/v1/chat/completions\",\"api_key\":\"k\",\"model\":\"m\",\"rest_api\":true}"
 fixture_users "{\"users\":[
  {\"uid\":1,\"name\":\"Admin\",\"role\":\"admin\",\"auth\":\"otp\",\"email\":\"admin@example.com\"},
  {\"uid\":2,\"name\":\"Eddie\",\"role\":\"editor\",\"auth\":\"otp\",\"email\":\"eddie@example.com\"},

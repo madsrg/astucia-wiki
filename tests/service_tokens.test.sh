@@ -23,7 +23,7 @@ fixture_space Main
 printf '%s' '[{"id":"c1","name":"Test","provider":"openai","api_key":"k"}]' > "$WIKI_SYS/llm_connections.json"
 fixture_users '{"schema":3,"users":[
   {"uid":1,"name":"Admin","role":"admin","auth":"otp","email":"a@example.com"},
-  {"uid":2,"name":"OldBot","role":"editor","is_ai":true,"service_token":"wk_ai_legacy0000000000000000000000000000000000001","ai_config":{"connection_id":"c1","model":"m"}},
+  {"uid":2,"name":"OldBot","role":"editor","is_ai":true,"service_token":"wk_ai_legacy0000000000000000000000000000000000001","ai_config":{"connection_id":"c1","model":"m","rest_api":true}},
   {"uid":3,"name":"OldSys","role":"editor","is_system":true,"service_token":"wk_sys_legacy000000000000000000000000000000000002"}]}'
 JAR=$WIKI_ROOT/jar
 fixture_login "$JAR" "uid=1&auth=otp&name=Admin&role=admin"
@@ -55,14 +55,14 @@ assert_contains     "  …ending in the token's last four" '0002"' "$r"
 assert_not_contains "and no token"                    'service_token' "$r"
 
 section 'a new AI user: the token is in the create response, once'
-r=$(post_as "$JAR" 'api.php?action=admin_save_ai_user' 'name=NewBot&role=editor&ai_config={"connection_id":"c1","model":"m"}')
+r=$(post_as "$JAR" 'api.php?action=admin_save_ai_user' 'name=NewBot&role=editor&ai_config={"connection_id":"c1","model":"m","rest_api":true}')
 assert_contains "created (control)"                   '"success":true' "$r"
 NEW_AI=$(printf '%s' "$r" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("token",""))')
 case "$NEW_AI" in wk_ai_*) _pass "the response holds a wk_ai_ token";; *) _fail "the response holds a wk_ai_ token" "$r";; esac
 assert_not_contains "users.json does not"             "$NEW_AI" "$(users)"
 assert_contains "it authenticates"                    '"success":true' "$(as_token "$NEW_AI")"
 assert_not_contains "and no listing shows it again"   "$NEW_AI" "$(get_as "$JAR" 'api.php?action=admin_get_ai_users')"
-r=$(post_as "$JAR" 'api.php?action=admin_save_ai_user' "uid=$(printf '%s' "$r" | python3 -c 'import json,sys;print(json.load(sys.stdin)["uid"])')&name=NewBot2&role=editor&ai_config={\"connection_id\":\"c1\",\"model\":\"m\"}")
+r=$(post_as "$JAR" 'api.php?action=admin_save_ai_user' "uid=$(printf '%s' "$r" | python3 -c 'import json,sys;print(json.load(sys.stdin)["uid"])')&name=NewBot2&role=editor&ai_config={\"connection_id\":\"c1\",\"model\":\"m\",\"rest_api\":true}")
 assert_not_contains "editing it returns no token"     '"token"' "$r"
 assert_contains "and the token survives the edit"     '"success":true' "$(as_token "$NEW_AI")"
 

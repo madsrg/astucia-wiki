@@ -22,8 +22,8 @@ fixture_space Bravo
 fixture_users '{"users":[
  {"uid":1,"name":"Admin","role":"admin","auth":"otp","email":"admin@example.com"},
  {"uid":2,"name":"Rita","role":"reader","auth":"otp","email":"rita@example.com","spaces":["Alpha"]},
- {"uid":-7,"name":"Bot","role":"editor","is_ai":true,"service_token":"wk_ai_bot","spaces":["Alpha"],"ai_config":{}},
- {"uid":-8,"name":"Off","role":"editor","is_ai":true,"disabled":true,"service_token":"wk_ai_off","ai_config":{}},
+ {"uid":-7,"name":"Bot","role":"editor","is_ai":true,"service_token":"wk_ai_bot","spaces":["Alpha"],"ai_config":{"rest_api":true}},
+ {"uid":-8,"name":"Off","role":"editor","is_ai":true,"disabled":true,"service_token":"wk_ai_off","ai_config":{"rest_api":true}},
  {"uid":-20,"name":"Script","role":"editor","is_system":true,"service_token":"wk_sys_script"}]}'
 AD=$WIKI_ROOT/jar-a; RD=$WIKI_ROOT/jar-r
 fixture_login "$AD" "uid=1&name=Admin&role=admin&auth=otp"

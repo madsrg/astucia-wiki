@@ -1025,6 +1025,8 @@ export default {
     'admin.ai.copy-btn': 'Kopiera',
     'admin.ai.token-copied': 'Servicetoken kopierad',
     'admin.ai.token-hint': 'Bara ett fingeravtryck av token sparas, så den kan inte visas igen. Tappat bort den? Generera en ny — den gamla slutar fungera direkt, och den nya visas en gång.',
+    'admin.ai.rest-api-label': 'Tillåt åtkomst till REST-API:t med denna token',
+    'admin.ai.rest-api-hint': 'Av: ett externt program som använder den här AI-användarens token når bara MCP-endpointen (<code>mcp.php</code>), där verktygsvalet, pausen och alla regler gäller. På: det får även använda REST-API:t (<code>api.php</code>) och hämta filer (<code>getfile.php</code>) — som läsare om inget skrivande verktyg är valt. Wikins egna AI-körningar behöver det inte.',
     'admin.token.title': 'Spara den här token nu',
     'admin.token.warn': 'Det här är enda gången token för {name} visas. Kopiera den och förvara den säkert, till exempel i en lösenordshanterare. Wikin sparar bara ett fingeravtryck av den och kan inte visa den igen — om den försvinner, generera en ny.',
     'admin.token.usage': 'Skicka den som huvudet Authorization: Bearer <token>.',

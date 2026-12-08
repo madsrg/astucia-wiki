@@ -1025,6 +1025,8 @@ export default {
     'admin.ai.copy-btn': 'Kopieren',
     'admin.ai.token-copied': 'Service-Token kopiert',
     'admin.ai.token-hint': 'Gespeichert wird nur ein Fingerabdruck des Tokens, daher kann es nicht erneut angezeigt werden. Verloren? Erzeugen Sie ein neues — das alte funktioniert sofort nicht mehr, und das neue wird einmal angezeigt.',
+    'admin.ai.rest-api-label': 'REST-API-Zugriff mit diesem Token erlauben',
+    'admin.ai.rest-api-hint': 'Aus: Ein externes Programm mit dem Token dieses KI-Benutzers erreicht nur den MCP-Endpunkt (<code>mcp.php</code>), wo Werkzeugauswahl, Pause und alle Regeln gelten. An: Es darf auch die REST-API (<code>api.php</code>) nutzen und Dateien abrufen (<code>getfile.php</code>) — als Leser, wenn kein schreibendes Werkzeug ausgewählt ist. Die eigenen KI-Läufe des Wikis brauchen es nicht.',
     'admin.token.title': 'Dieses Token jetzt sichern',
     'admin.token.warn': 'Das Token für {name} wird nur dieses eine Mal angezeigt. Kopieren Sie es und bewahren Sie es sicher auf, etwa in einem Passwort-Manager. Das Wiki speichert nur einen Fingerabdruck davon und kann es nicht erneut anzeigen — geht es verloren, erzeugen Sie ein neues.',
     'admin.token.usage': 'Senden Sie es als Header Authorization: Bearer <token>.',

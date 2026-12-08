@@ -33,9 +33,9 @@ fixture_users '{"users":[
   {"uid":1,"sub":"sub-1","name":"Admin","role":"admin","auth":"oidc"},
   {"uid":2,"sub":"sub-2","name":"Eddie","role":"editor","auth":"oidc"},
   {"uid":3,"name":"Bot","role":"admin","is_ai":true,"service_token":"wk_ai_skills",
-   "ai_config":{"provider":"openai","model":"gpt-4o"}},
+   "ai_config":{"provider":"openai","model":"gpt-4o","rest_api":true}},
   {"uid":4,"name":"Quiet","role":"editor","is_ai":true,"service_token":"wk_ai_quiet",
-   "ai_config":{"provider":"openai","model":"gpt-4o","skills":"off"}}
+   "ai_config":{"provider":"openai","model":"gpt-4o","skills":"off","rest_api":true}}
 ]}'
 ADMIN=$WIKI_ROOT/jar-admin
 EDITOR=$WIKI_ROOT/jar-editor

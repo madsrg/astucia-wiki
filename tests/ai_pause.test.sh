@@ -52,7 +52,7 @@ until curl -sf --max-time 2 -X POST "http://127.0.0.1:$LLM_PORT/" -d '{}' >/dev/
 : > "$LLM_DIR/calls"
 
 printf '[{"id":"c1","name":"Stub","provider":"openai","api_url":"http://127.0.0.1:%s/v1/chat/completions","api_key":"k","extra_headers":[]}]' "$LLM_PORT" > "$WIKI_SYS/llm_connections.json"
-ai() { printf '{"uid":%s,"name":"%s","role":"editor","is_ai":true%s,"ai_config":{"connection_id":"c1","model":"%s","max_tokens":200}}' "$1" "$2" "${4:-}" "$3"; }
+ai() { printf '{"uid":%s,"name":"%s","role":"editor","is_ai":true%s,"ai_config":{"connection_id":"c1","model":"%s","max_tokens":200,"rest_api":true}}' "$1" "$2" "${4:-}" "$3"; }
 fixture_users "{\"schema\":3,\"users\":[
  {\"uid\":1,\"name\":\"Admin\",\"role\":\"admin\",\"auth\":\"otp\",\"email\":\"admin@example.com\"},
  {\"uid\":2,\"name\":\"Eddie\",\"role\":\"editor\",\"auth\":\"otp\",\"email\":\"eddie@example.com\"},

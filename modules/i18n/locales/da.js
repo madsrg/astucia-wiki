@@ -1028,6 +1028,8 @@ export default {
     'admin.ai.copy-btn': 'Kopiér',
     'admin.ai.token-copied': 'Servicetoken kopieret',
     'admin.ai.token-hint': 'Kun et fingeraftryk af tokenet gemmes, så det kan ikke vises igen. Mistet det? Generér et nyt — det gamle holder op med at virke med det samme, og det nye vises én gang.',
+    'admin.ai.rest-api-label': 'Tillad adgang til REST API\'et med dette token',
+    'admin.ai.rest-api-hint': 'Fra: et eksternt program, der bruger denne AI-brugers token, når kun MCP-endpointet (<code>mcp.php</code>), hvor værktøjsvalget, pausen og alle andre regler gælder. Til: det må også bruge REST API\'et (<code>api.php</code>) og hente filer (<code>getfile.php</code>) — som læser, hvis intet skrivende værktøj er valgt. Wikiens egne AI-kørsler har ikke brug for det.',
     'admin.token.title': 'Gem dette token nu',
     'admin.token.warn': 'Det er eneste gang, tokenet for {name} vises. Kopiér det, og gem det et sikkert sted, fx i en adgangskodeadministrator. Wikien gemmer kun et fingeraftryk af det og kan ikke vise det igen — mistes det, så generér et nyt.',
     'admin.token.usage': 'Send det som headeren Authorization: Bearer <token>.',

@@ -120,7 +120,7 @@ const run = async () => {
   // A new AI user: General, a placeholder name, the tab marked; Save shows General.
   $('#admin-ai-add-btn').click();                           await sleep(1200);
   out += ' new=' + active() + ',' + w($('#ai-f-head-name').textContent) + ',' + (tab('general').classList.contains('needs-attention') ? 'marked' : 'unmarked');
-  out += ',' + ($('#ai-f-token') ? 'token' : 'notoken') + ',' + w(($('.ai-f-pane[data-pane="limits"] > .form-hint:last-child') || {}).textContent || '');
+  out += ',' + ($('#ai-f-token') ? 'token' : 'notoken') + ',' + w(($('.ai-f-pane[data-pane="limits"] > p.form-hint:last-of-type') || {}).textContent || '');
   tab('instructions').click();                              await sleep(100);
   $('#ai-f-save-btn').click();                              await sleep(500);
   out += ' refused=' + active() + ',' + (document.activeElement === $('#ai-f-name') ? 'focused' : 'notfocused');

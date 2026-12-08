@@ -32,6 +32,13 @@ if (AUTHENTICATION_ENABLED && !isset($_SESSION['user'])) {
         echo wiki_ai_paused_text();
         exit;
     }
+    // So does the REST switch: an AI user's token fetches files here only when allowed
+    // (wiki_fetch_file on mcp.php is its way to a library file otherwise).
+    if (!wiki_ai_rest_allowed($token_actor)) {
+        header("HTTP/1.1 403 Forbidden");
+        echo wiki_ai_rest_refused_text();
+        exit;
+    }
 }
 
 // Which Spaces this reader may see — the same rule as api.php: the session user's grant, or

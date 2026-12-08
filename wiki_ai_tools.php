@@ -590,7 +590,8 @@ const WIKI_AI_FILE_TEXT_MAX   = 262144;    // 256 KB
 const WIKI_AI_FILE_B64_MAX    = 1048576;   // 1 MB
 const WIKI_AI_FILE_UPLOAD_MAX = 5242880;   // 5 MB
 
-const WIKI_AI_WRITE_TOOLS = ['wiki_write_page', 'wiki_write_json', 'wiki_upload_file', 'wiki_update_list_item', 'wiki_add_list_item', 'wiki_create_list', 'wiki_add_tags', 'wiki_set_tags', 'wiki_mention_users', 'wiki_post_chat', 'wiki_rename_page', 'wiki_remember', 'wiki_forget'];
+// WIKI_AI_WRITE_TOOLS lives in service_auth.php: the REST role rule for AI tokens needs it
+// on every route, and wiki_ai_tools.php is not loaded by all of them.
 
 // ── Which wiki tools an AI user may use (US-0025) ─────────────────────────────────────
 // `ai_config.tools`: absent = every tool its role allows (every AI user before this, and a

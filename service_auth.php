@@ -62,6 +62,46 @@ function resolve_service_token_auth(): ?array {
 }
 
 /**
+ * The wiki tools that write. Used by the tool layer (wiki_ai_tools.php: reader role, frozen
+ * Spaces, the skills folder, the audit) and by the REST role rule below.
+ */
+const WIKI_AI_WRITE_TOOLS = ['wiki_write_page', 'wiki_write_json', 'wiki_upload_file', 'wiki_update_list_item', 'wiki_add_list_item', 'wiki_create_list', 'wiki_add_tags', 'wiki_set_tags', 'wiki_mention_users', 'wiki_post_chat', 'wiki_rename_page', 'wiki_remember', 'wiki_forget'];
+
+/**
+ * May this token use the REST API (api.php, getfile.php)? API accounts always may: REST is
+ * what they are for. An AI user's token may only when an administrator ticked *Allow REST API
+ * access* on it (`ai_config.rest_api`) — off unless set, existing AI users included.
+ *
+ * Why: everything an AI user's token does through mcp.php passes execute_ai_tool() — its
+ * tool choice, the pause, the Space, read-only and skills guards, the audit under the tool's
+ * name. REST is a wider door with actions that have no tool counterpart, so an AI user's
+ * identity reaches only the governed one unless somebody decides otherwise.
+ */
+function wiki_ai_rest_allowed(?array $u): bool {
+    if ($u === null || empty($u['is_ai'])) return true;
+    return !empty($u['ai_config']['rest_api']);
+}
+
+/** What a refused REST call by an AI user's token says. */
+function wiki_ai_rest_refused_text(): string {
+    return 'This AI user\'s token may not use the REST API. Use the MCP endpoint (mcp.php) with the same '
+         . 'token, or ask an administrator to allow REST API access in Admin → AI Users → Limits & access.';
+}
+
+/**
+ * The role a token acts with on REST. An AI user whose tool choice has no writing tool is a
+ * reader there: REST has no per-tool switch, and an administrator who made an AI read-only on
+ * the tool path meant read-only — the role is still the ceiling either way.
+ */
+function wiki_ai_rest_role(array $u): string {
+    $role = (string)($u['role'] ?? 'editor');
+    if (empty($u['is_ai'])) return $role;
+    $tools = $u['ai_config']['tools'] ?? null;
+    if (is_array($tools) && !array_intersect($tools, WIKI_AI_WRITE_TOOLS)) return 'reader';
+    return $role;
+}
+
+/**
  * Whether an AI user has been switched off in Admin → AI Users (`disabled: true` on the
  * record; no flag means enabled, so older records need no migration).
  *

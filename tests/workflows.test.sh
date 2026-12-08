@@ -36,7 +36,7 @@ fixture_users "{\"users\":[
  {\"uid\":1,\"name\":\"Admin\",\"role\":\"admin\",\"auth\":\"otp\",\"email\":\"admin@example.com\"},
  {\"uid\":2,\"name\":\"Eddie\",\"role\":\"editor\",\"auth\":\"otp\",\"email\":\"eddie@example.com\"},
  {\"uid\":-7,\"name\":\"Bot\",\"role\":\"editor\",\"is_ai\":true,\"service_token\":\"wk_ai_testbot\",
-  \"ai_config\":{\"provider\":\"openai\",\"api_url\":\"$WIKI_URL/__test_llm.php\",\"api_key\":\"k\",\"model\":\"m\"}}]}"
+  \"ai_config\":{\"provider\":\"openai\",\"api_url\":\"$WIKI_URL/__test_llm.php\",\"api_key\":\"k\",\"model\":\"m\",\"rest_api\":true}}]}"
 
 ADMIN=$WIKI_ROOT/admin.jar; EDIT=$WIKI_ROOT/edit.jar
 fixture_login "$ADMIN" "uid=1&name=Admin&role=admin&auth=otp"
@@ -249,7 +249,7 @@ fixture_users "{\"users\":[
  {\"uid\":2,\"name\":\"Eddie\",\"role\":\"editor\",\"auth\":\"otp\",\"email\":\"eddie@example.com\"},
  {\"uid\":-7,\"name\":\"Twin\",\"role\":\"editor\",\"auth\":\"otp\",\"email\":\"twin@example.com\"},
  {\"uid\":-7,\"name\":\"Bot\",\"role\":\"editor\",\"is_ai\":true,
-  \"ai_config\":{\"provider\":\"openai\",\"api_url\":\"$WIKI_URL/__test_llm.php\",\"api_key\":\"k\",\"model\":\"m\"}}]}"
+  \"ai_config\":{\"provider\":\"openai\",\"api_url\":\"$WIKI_URL/__test_llm.php\",\"api_key\":\"k\",\"model\":\"m\",\"rest_api\":true}}]}"
 TWIN=$(new_wf '{"name":"Twin","enabled":true,"space":"Main","debounce":0,"trigger":{"types":["page_created","page_updated"]},
   "filters":{"folder":"Docs"},"actions":[{"type":"ai","ai_uid":-7,"prompt":"Hello {{page}}","chat":"Team.chat"}]}' | wf_id)
 before=$(chat_text | grep -c '^Bot: ')
