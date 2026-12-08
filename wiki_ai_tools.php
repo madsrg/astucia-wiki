@@ -59,7 +59,7 @@ function wiki_tool_definitions(bool $with_memory = true, bool $with_skills = fal
                 'properties' => [
                     'query'               => ['type' => 'string',  'description' => 'Search string, e.g. "onboarding checklist". Omit to list purely by recency and/or tags.'],
                     'updated_within_days' => ['type' => 'integer', 'description' => 'Only return pages updated within this many days. E.g. 7 for the last week. Omit for no date restriction.'],
-                    'tags'                => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Only return pages carrying ALL of these tags (case-insensitive; a taxonomy path also matches the items below it). Omit for no tag restriction.'],
+                    'tags'                => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Only return pages carrying ALL of these tags (case-insensitive; a taxonomy term matches by its full path or by its own name alone — "Mammal" finds "Animal class/Mammal" — and also matches the items below it). Omit for no tag restriction.'],
                     'fields'              => ['type' => 'object', 'description' => 'Only return pages whose front matter has these values, e.g. {"department": "Finance"}. Only fields bound to the taxonomy (see wiki_get_taxonomy); a value also matches the items below it.'],
                 ],
                 'required'   => [],
@@ -397,14 +397,16 @@ function wiki_search_pages(string $query, $indexer, $space_dir, int $updated_wit
     $iso        = fn($ts) => $ts ? date('c', $ts) : null;
 
     // Tag match (case-insensitive); page must carry every requested tag — or, the tag
-    // being a taxonomy path, something below it: tag:Finance finds Finance/Budget.
+    // being a taxonomy path, something below it (tag:Finance finds Finance/Budget), or a
+    // path holding it as whole segments (tag:Mammal finds Animal class/Mammal). See
+    // wiki_tax_search_matches().
     $want_tags = array_filter(array_map('trim', $tags));
     $has_all_tags = function($page_tags) use ($want_tags) {
         if (!$want_tags) return true;
         $have = is_array($page_tags) ? $page_tags : [];
         foreach ($want_tags as $wt) {
             $hit = false;
-            foreach ($have as $h) if (wiki_tax_under((string)$h, $wt)) { $hit = true; break; }
+            foreach ($have as $h) if (wiki_tax_search_matches((string)$h, $wt)) { $hit = true; break; }
             if (!$hit) return false;
         }
         return true;

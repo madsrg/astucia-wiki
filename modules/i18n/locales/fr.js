@@ -1610,7 +1610,7 @@ export default {
     'savepage.save': 'Enregistrer',
     'asearch.help-heading': 'Syntaxe des requêtes',
     'asearch.help-text': 'recherche en texte libre dans le contenu des pages',
-    'asearch.help-tag': 'pages portant exactement cette étiquette (répétable, toutes doivent correspondre)',
+    'asearch.help-tag': "pages avec cette étiquette — un terme de la taxonomie par son nom ou son chemin complet, termes en dessous inclus (répétable, toutes doivent correspondre)",
     'asearch.help-tag-quoted': 'mettez entre guillemets les étiquettes contenant des espaces',
     'asearch.help-updated': 'pages mises à jour depuis N jours (par ex. 7d, 30d)',
     'asearch.help-field': 'pages dont le champ de front matter (lié à la taxonomie) a cette valeur, ou une valeur en dessous',

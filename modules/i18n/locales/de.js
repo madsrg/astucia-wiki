@@ -1610,7 +1610,7 @@ export default {
     'savepage.save': 'Speichern',
     'asearch.help-heading': 'Suchsyntax',
     'asearch.help-text': 'Volltextsuche im Seiteninhalt',
-    'asearch.help-tag': 'Seiten mit genau diesem Tag (wiederholbar, alle müssen passen)',
+    'asearch.help-tag': "Seiten mit diesem Tag — ein Taxonomie-Begriff über Namen oder vollständigen Pfad, Begriffe darunter eingeschlossen (wiederholbar, alle müssen passen)",
     'asearch.help-tag-quoted': 'Tags mit Leerzeichen in Anführungszeichen setzen',
     'asearch.help-updated': 'Seiten, die in den letzten N Tagen aktualisiert wurden (z. B. 7d, 30d)',
     'asearch.help-field': 'Seiten, deren Front-Matter-Feld (an die Taxonomie gebunden) diesen Wert oder einen darunter hat',

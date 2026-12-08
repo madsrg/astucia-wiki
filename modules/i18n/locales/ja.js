@@ -447,7 +447,7 @@ export default {
     'savepage.save':          '保存',
     'asearch.help-heading':   'クエリ構文',
     'asearch.help-text':      'ページ内容の全文検索',
-    'asearch.help-tag':       'このタグが完全一致するページ（複数指定可、すべて一致が条件）',
+    'asearch.help-tag':       "このタグを持つページ — 分類語は名前だけでもフルパスでも指定でき、その下の語も含みます（複数指定可、すべてに一致）",
     'asearch.help-tag-quoted':'空白を含むタグは引用符で囲みます',
     'asearch.help-updated':   '過去 N 日以内に更新されたページ（例: 7d、30d）',
     'asearch.help-field': 'フロントマターのフィールド（タクソノミーに紐付いたもの）がこの値かその下の値であるページ',

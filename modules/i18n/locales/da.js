@@ -1598,7 +1598,7 @@ export default {
     'savepage.save': 'Gem',
     'asearch.help-heading': 'Søgesyntaks',
     'asearch.help-text': 'fritekstsøgning i sidernes indhold',
-    'asearch.help-tag': 'sider med præcis dette tag (kan gentages, alle skal matche)',
+    'asearch.help-tag': "sider med dette tag — et taksonomiudtryk efter navn eller fuld sti, inklusive udtryk under det (kan gentages, alle skal passe)",
     'asearch.help-tag-quoted': 'sæt tags med mellemrum i citationstegn',
     'asearch.help-updated': 'sider opdateret inden for N dage (fx 7d, 30d)',
     'asearch.help-field': 'sider, hvis front matter-felt (bundet til taksonomien) har denne værdi eller en under den',

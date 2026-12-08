@@ -1610,7 +1610,7 @@ export default {
     'savepage.save': 'Guardar',
     'asearch.help-heading': 'Sintaxis de consulta',
     'asearch.help-text': 'búsqueda de texto libre en el contenido de las páginas',
-    'asearch.help-tag': 'páginas con esta etiqueta exacta (se puede repetir; deben coincidir todas)',
+    'asearch.help-tag': "páginas con esta etiqueta: un término de la taxonomía por su nombre o ruta completa, con los términos que cuelgan de él (repetible, deben cumplirse todas)",
     'asearch.help-tag-quoted': 'entrecomilla las etiquetas que contengan espacios',
     'asearch.help-updated': 'páginas actualizadas en los últimos N días (p. ej. 7d, 30d)',
     'asearch.help-field': 'páginas cuyo campo de front matter (vinculado a la taxonomía) tiene este valor o uno que esté debajo',

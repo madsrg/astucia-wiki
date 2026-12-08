@@ -101,6 +101,23 @@ function wiki_tax_under(string $tag, string $path): bool {
     return $t === $p || strncmp($t, $p . '/', strlen($p) + 1) === 0;
 }
 
+/**
+ * Does a search for `$want` find a page tagged `$tag`? Everything wiki_tax_under() finds,
+ * plus `$want` as whole segments anywhere in the path: `tag:Mammal` finds
+ * `Animal class/Mammal` and `Animal class/Mammal/Whales`, `tag:Mammal/Whales` finds the
+ * latter — but `tag:Mam` and `tag:Class/Mammal` find nothing: segments match whole. Nobody searching types the branch a term sits in, and the
+ * taxonomy hides it in every picker until you open the folder.
+ *
+ * **Searching only.** A name used in two branches (`Region/Europe`, `Market/Europe`) matches
+ * both, which is right for finding pages and wrong for an operation on the tree — renames,
+ * merges, counts and a tag's own page keep the exact rule.
+ */
+function wiki_tax_search_matches(string $tag, string $want): bool {
+    if (wiki_tax_under($tag, $want)) return true;
+    $w = trim(wiki_tax_lc($want), '/');
+    return $w !== '' && strpos('/' . wiki_tax_lc($tag) . '/', '/' . $w . '/') !== false;
+}
+
 // ── Validation ───────────────────────────────────────────────────────────────
 
 /**

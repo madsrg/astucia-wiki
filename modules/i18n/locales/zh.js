@@ -1727,7 +1727,7 @@ export default {
     'savepage.save': '保存',
     'asearch.help-heading': '查询语法',
     'asearch.help-text': '对页面内容进行全文搜索',
-    'asearch.help-tag': '带有此标签（完全匹配）的页面（可重复，需全部匹配）',
+    'asearch.help-tag': "带有此标签的页面 — 分类术语可用名称或完整路径，包括其下的术语（可重复，必须全部匹配）",
     'asearch.help-tag-quoted': '含空格的标签需用引号括起',
     'asearch.help-updated': 'N 天内更新过的页面（例如 7d、30d）',
     'asearch.help-field': 'front matter 字段（已绑定到分类体系）为此值或其下级值的页面',

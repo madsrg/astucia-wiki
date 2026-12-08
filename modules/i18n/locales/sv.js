@@ -1610,7 +1610,7 @@ export default {
     'savepage.save': 'Spara',
     'asearch.help-heading': 'Söksyntax',
     'asearch.help-text': 'fritextsökning i sidornas innehåll',
-    'asearch.help-tag': 'sidor med exakt denna tagg (kan upprepas, alla måste matcha)',
+    'asearch.help-tag': "sidor med den här taggen — en taxonomiterm via namn eller full sökväg, inklusive termer under den (kan upprepas, alla måste matcha)",
     'asearch.help-tag-quoted': 'sätt taggar med blanksteg inom citattecken',
     'asearch.help-updated': 'sidor uppdaterade inom N dagar (t.ex. 7d, 30d)',
     'asearch.help-field': 'sidor vars front matter-fält (bundet till taxonomin) har detta värde eller ett under det',

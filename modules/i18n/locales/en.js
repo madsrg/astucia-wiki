@@ -447,7 +447,7 @@ export default {
     'savepage.save':          'Save',
     'asearch.help-heading':   'Query syntax',
     'asearch.help-text':      'free-text search of page content',
-    'asearch.help-tag':       'pages with this exact tag (repeatable, all must match)',
+    'asearch.help-tag':       "pages with this tag — a taxonomy term by its name or full path, terms below it included (repeatable, all must match)",
     'asearch.help-tag-quoted':'quote tags containing spaces',
     'asearch.help-updated':   'pages updated within N days (e.g. 7d, 30d)',
     'asearch.help-field': 'pages whose front-matter field (one bound to the taxonomy) has this value, or one below it',
