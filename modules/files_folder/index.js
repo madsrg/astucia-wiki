@@ -7,6 +7,7 @@ import { hidePageControls } from '../core/page_chrome.js';
 import { icons } from '../core/icons.js';
 import { showToast, confirmModal, promptModal, canUpload, uploadTooLarge } from '../core/utils.js';
 import { t } from '../i18n/index.js';
+import { mediaKind, openMediaViewer } from '../core/media_viewer.js';
 import { updateBreadcrumb, updateFavoriteBtn } from '../nav/index.js';
 import { initBulk, rowCheckbox, syncBulk, showBulk, resetBulk, isSelectable } from './bulk.js';
 import { foldPageChats, chatBadgeHtml } from '../core/page_chats.js';
@@ -148,8 +149,9 @@ const parentOf = (sub) => sub.includes('/') ? sub.slice(0, sub.lastIndexOf('/'))
 // files is chosen in the toolbar — Open, Download, Delete. Double-click (or Enter) is the
 // shortcut for Open. Folders are not selectable; a click opens them, as before.
 //
-// "Open" hands the file to the browser inline, which shows what it can (PDF, images, text,
-// audio, video) and downloads the rest — a web page cannot launch a desktop application,
+// "Open" shows an image or a video in the viewer (core/media_viewer.js); anything else it
+// hands to the browser inline in a new tab, which shows what it can (PDF, text, audio) and
+// downloads the rest — a web page cannot launch a desktop application,
 // so for a .docx that download is how it reaches the associated app. "Download" always
 // saves, whatever the type, through getfile.php's `download=1`.
 
@@ -161,7 +163,15 @@ const fileUrl = (entry, download = false) =>
 
 const selectedEntries = () => [...selected].map(rel => shownFiles.get(rel)).filter(Boolean);
 
-const openFile = (entry) => window.open(fileUrl(entry), '_blank', 'noopener');
+// An image or a video opens in the viewer over the listing, with ← → through the other
+// images and videos of this folder in the order they are listed; anything else goes to a
+// new tab as before.
+const openFile = (entry) => {
+    if (!mediaKind(entry.name)) { window.open(fileUrl(entry), '_blank', 'noopener'); return; }
+    const files = [...shownFiles.values()];
+    const toItem = (e) => ({ name: e.name, url: fileUrl(e), downloadUrl: fileUrl(e, true) });
+    openMediaViewer(files.map(toItem), files.indexOf(entry));
+};
 
 const downloadFiles = (entries) => {
     // One hidden <a download> per file. Browsers may ask once before allowing several

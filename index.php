@@ -397,7 +397,7 @@ $setupAutoshow = $userRole === 'admin' && !$isAnonymous && wiki_setup_autoshow()
                         <?php /* Files library only: what to do with the marked files. A click on a file marks it;
                                the action is chosen here. Disabled until something is marked (see syncSelection). */ ?>
                         <div id="ff-selection" class="ff-selection" role="toolbar">
-                            <button id="ff-open-btn" class="btn btn-secondary btn-sm" disabled data-i18n-title="files.open-title" title="Open in a new tab — the browser shows what it can and downloads the rest">
+                            <button id="ff-open-btn" class="btn btn-secondary btn-sm" disabled data-i18n-title="files.open-title" title="Open — images and videos are shown here; other files open in a new tab, where the browser shows what it can and downloads the rest">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
                                 <span data-i18n="files.open">Open</span>
                             </button>

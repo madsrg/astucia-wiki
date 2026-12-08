@@ -3314,3 +3314,44 @@ body.mobile .item-view-comments { border-left: none; padding-left: 0; border-top
 .setup-startup { display: flex; align-items: center; gap: 0.4rem; margin-right: auto; font-size: 0.85rem; cursor: pointer; }
 .setup-footer [data-act="back"]:not(.hidden) { margin-right: auto; }
 .setup-note { margin: 0 0 0.9rem; padding: 0.5rem 0.75rem; border-left: 3px solid #dd6b20; background: #fffaf0; border-radius: 0 6px 6px 0; font-size: 0.88rem; }
+
+/* ── Image / video viewer (modules/core/media_viewer.js) ─────────────────────
+   Over everything but the toast, dark whatever the theme: a picture is judged against
+   black, not against the wiki's page colour. */
+.media-viewer { position: fixed; inset: 0; z-index: 1200; background: rgba(0, 0, 0, 0.92); display: flex; flex-direction: column; color: #fff; }
+body.media-viewer-open { overflow: hidden; }
+.media-viewer-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; background: rgba(0, 0, 0, 0.5); flex: 0 0 auto; }
+.media-viewer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.media-viewer-count { opacity: 0.7; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.media-viewer-btn { background: rgba(255, 255, 255, 0.12); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; padding: 0.3rem 0.7rem; font-size: 0.85rem; line-height: 1.2; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.media-viewer-btn:hover, .media-viewer-btn:focus-visible { background: rgba(255, 255, 255, 0.25); color: #fff; }
+.media-viewer-btn:focus-visible { outline: 2px solid #90cdf4; outline-offset: 2px; }
+.media-viewer-close { font-size: 1rem; padding: 0.3rem 0.6rem; }
+.media-viewer-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 1rem 4rem; }
+.media-viewer-media { max-width: 100%; max-height: 100%; object-fit: contain; display: block; box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6); }
+img.media-viewer-media { background: repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 50% / 16px 16px; } /* transparent PNGs and SVGs stay visible */
+.media-viewer-error { opacity: 0.85; text-align: center; max-width: 30rem; }
+.media-viewer-prev, .media-viewer-next { position: absolute; top: 50%; transform: translateY(-50%); font-size: 2rem; line-height: 1; padding: 0.4rem 0.8rem; border-radius: 50%; }
+.media-viewer-prev { left: 0.75rem; }
+.media-viewer-next { right: 0.75rem; }
+body.mobile .media-viewer-stage { padding: 0.5rem; }
+body.mobile .media-viewer-prev, body.mobile .media-viewer-next { top: auto; bottom: 1rem; transform: none; }
+body.mobile .media-viewer-tab { display: none; }
+
+/* ── Insert → Image: the Files library tab (modules/page_edit/insert_media.js) ── */
+.insert-image-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border-color); margin-bottom: 0.6rem; }
+.insert-image-tab { background: none; border: none; border-bottom: 2px solid transparent; padding: 0.35rem 0.75rem; cursor: pointer; color: var(--text-muted); font-size: 0.9rem; margin-bottom: -1px; }
+.insert-image-tab:hover { color: var(--text-color); }
+.insert-image-tab.active { color: var(--text-color); border-bottom-color: var(--accent-blue); font-weight: 600; }
+.insert-image-library { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0.75rem; }
+.insert-lib-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; min-width: 0; }
+.insert-lib-select { max-width: 60%; }
+.insert-lib-name, .insert-lib-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.insert-lib-sub { color: var(--text-muted); font-size: 0.85rem; }
+.insert-lib-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 0.5rem; align-content: start; padding: 2px; }
+.insert-lib-item { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; padding: 0.35rem; border: 1px solid var(--border-color); border-radius: 6px; background: var(--bg-color, #fff); cursor: pointer; min-width: 0; text-align: center; }
+.insert-lib-item:hover { background-color: #ebf8ff; }
+.insert-lib-item.selected { background-color: #bee3f8; border-color: var(--accent-blue); }
+.insert-lib-thumb { width: 100%; height: 72px; object-fit: contain; background: repeating-conic-gradient(#eee 0% 25%, #fff 0% 50%) 50% / 12px 12px; border-radius: 3px; }
+.insert-lib-folder svg { width: 40px; height: 40px; margin: 16px 0; }
+.insert-lib-label { font-size: 0.75rem; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
