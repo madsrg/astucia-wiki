@@ -215,3 +215,71 @@ function wiki_chat_append(string $abs, string $rel, string $text, int $uid, stri
     wiki_mention_announce($text, '', $uid);
     return $next;
 }
+
+// ── Cancelling an AI request ────────────────────────────────────────────────
+//
+// A cancelled request is taken back, not just marked: the person's message and the AI's
+// placeholder leave the thread, and the client puts the text back in the composer — the
+// usual reason to cancel is to change what was asked. That needs the placeholder to know
+// which message asked (`request_id`, set where each placeholder is made), and only the
+// person who wrote that message gets it back; anyone else cancelling (an administrator)
+// gets the old "cancelled" notice in its place.
+//
+// An inline run is in another PHP process by then, so it is told through a marker file
+// beside the chat — the same shape as the `.ai-status.<id>` file — which it checks before
+// each model call and once more before it writes its reply. Without that the run carried
+// on and posted its answer as a fresh message after the placeholder had been cancelled.
+
+/** The marker telling an inline run that its placeholder was cancelled. */
+function wiki_chat_cancel_marker(string $chat_file, int $placeholder_id): string {
+    return $chat_file . '.ai-cancel.' . $placeholder_id;
+}
+
+/**
+ * Take a cancelled request out of `$data`: the placeholder at `$placeholder_id` and the
+ * message it answers, when that message is `$uid`'s own. Returns the message's text, to go
+ * back into the composer — or null, with `$data` untouched, when there is no such message
+ * (an AI's hand-off, somebody else's message, a placeholder made before `request_id`).
+ */
+function wiki_chat_take_back(array &$data, int $placeholder_id, int $uid): ?string {
+    $p = null;
+    foreach ($data['messages'] ?? [] as $i => $m) {
+        if ((int)($m['id'] ?? -1) === $placeholder_id) { $p = $m; break; }
+    }
+    if ($p === null || !isset($p['request_id'])) return null;
+    $rid = (int)$p['request_id'];
+    $text = null;
+    foreach ($data['messages'] as $m) {
+        if ((int)($m['id'] ?? -1) === $rid && (int)($m['uid'] ?? -1) === $uid && empty($m['is_action'])) {
+            $text = (string)($m['text'] ?? '');
+            break;
+        }
+    }
+    if ($text === null) return null;
+    $data['messages'] = array_values(array_filter($data['messages'],
+        fn($m) => !in_array((int)($m['id'] ?? -1), [$rid, $placeholder_id], true)));
+    return $text;
+}
+
+/**
+ * Lock a thread for a read-modify-write — the `.joblock` every writer of a placeholder
+ * takes (job delivery, wiki_chat_append, inline delivery, cancelling). Returns the release.
+ */
+function wiki_chat_lock(string $chat_file): callable {
+    $lock = @fopen($chat_file . '.joblock', 'c');
+    if ($lock) flock($lock, LOCK_EX);
+    return function () use ($lock, $chat_file) {
+        if ($lock) { flock($lock, LOCK_UN); fclose($lock); }
+        @unlink($chat_file . '.joblock');
+    };
+}
+
+/**
+ * The browser's own name for the message it is sending (`client_ref`), to store on that
+ * message's AI placeholder, so a Cancel pressed before the reply names the placeholder can
+ * still find it. A short token of the browser's making, or nothing.
+ */
+function wiki_chat_client_ref(): array {
+    $ref = (string)($_POST['client_ref'] ?? '');
+    return preg_match('/^[A-Za-z0-9_-]{8,64}$/', $ref) ? ['client_ref' => $ref] : [];
+}

@@ -705,7 +705,12 @@ if (isset($_REQUEST['action'])) {
             if ($debug_on) $debug_tools[$api_call_count][] = ai_tool_row($_tdisplay, $_args, $_t0, (string)$_result);
             return $_result;
         };
+        // Cancelled (cancel_pending_chat_message) — stop before spending another model
+        // call. What the run has already done through its tools stays done.
+        $cancel_marker = $placeholder_id !== null ? wiki_chat_cancel_marker($chat_file, (int)$placeholder_id) : null;
+        $was_cancelled = fn() => $cancel_marker !== null && is_file($cancel_marker);
         for ($iter = 0; $iter < $max_iters; $iter++) {
+            if ($was_cancelled()) { @unlink($cancel_marker); @unlink($status_file); return; }
             $force_final = ($iter === $max_iters - 1);
             // The AI user's own reasoning effort applies here too: it describes the
             // model, not the delivery route. Note an inline reply is bounded by this
@@ -958,6 +963,14 @@ if (isset($_REQUEST['action'])) {
         // while the AI was thinking). If the file was moved while the AI was processing,
         // file_get_contents() returns false and we bail — the pending placeholder stays visible
         // and will time out gracefully in the UI rather than disappearing silently.
+        // Under the thread's lock from the read to the write, and asking once more whether
+        // the request was cancelled meanwhile: a cancel takes the same lock, so either it
+        // lands first and the reply is dropped, or the reply does and the cancel finds
+        // nothing pending. Before, a reply to a cancelled placeholder was posted anyway,
+        // as a new message.
+        $release_chat = wiki_chat_lock($chat_file);
+        try {
+        if ($was_cancelled()) { @unlink($cancel_marker); @unlink($status_file); return; }
         $fresh_raw = file_get_contents($chat_file);
         if ($fresh_raw === false) { @unlink($status_file); return; }
         $fresh = json_decode($fresh_raw, true);
@@ -1032,6 +1045,9 @@ if (isset($_REQUEST['action'])) {
         }
         wiki_chat_write($chat_file, $fresh);
         @unlink($status_file);
+        } finally {
+            $release_chat();
+        }
 
         // The reply mentions another AI user: hand the thread on (ai_handoff.php). Inline
         // here, in the request that already detached for this reply, unless that AI always
@@ -1049,7 +1065,7 @@ if (isset($_REQUEST['action'])) {
     }
 
     $edit_actions  = ['save', 'create_file', 'save_message_page', 'create_folder', 'create_diagram', 'create_list', 'create_chat', 'create_search',
-                      'post_chat_message', 'queue_agent_job', 'toggle_chat_debug', 'delete_chat_message', 'cancel_pending_chat_message', 'update_chat_topic', 'purge_chat_messages', 'set_chat_retention', 'toggle_sticky',
+                      'post_chat_message', 'queue_agent_job', 'toggle_chat_debug', 'delete_chat_message', 'cancel_pending_chat_message', 'cancel_agent_job', 'update_chat_topic', 'purge_chat_messages', 'set_chat_retention', 'toggle_sticky',
                       'create_filesfolder', 'delete', 'move', 'copy_page', 'upload_attachment',
                       'delete_attachment', 'upload_to_folder', 'delete_folder_file', 'create_library_folder', 'update_tags', 'sync_fm_tags',
                       'save_diagram_svg', 'upload_page', 'create_space', 'rename_space', 'set_git_commit', 'commit_snapshot', 'git_restore',
@@ -1955,7 +1971,11 @@ if (isset($_REQUEST['action'])) {
                             'timestamp' => date('c'),
                             'text'      => '',
                             'pending'   => true,
-                        ];
+                            // The message it answers, so a cancel can take that message
+                            // back (wiki_chat_take_back), and the sender's own reference
+                            // for it — the browser may cancel before it has this id.
+                            'request_id' => (int)$new_msg['id'],
+                        ] + wiki_chat_client_ref();
                         $chat_data['nextMessageId']++;
                         $_pending_ai_user = $_aiu;
                     }
@@ -1991,7 +2011,13 @@ if (isset($_REQUEST['action'])) {
                         . 'Latest message from ' . ($new_msg['name'] ?? 'a user') . ': ' . $text;
 
                     foreach ($chat_data['messages'] as &$_bm2) {
-                        if (($_bm2['id'] ?? null) === $_pending_placeholder_id) { $_bm2['job_id'] = $_bg_id; break; }
+                        if (($_bm2['id'] ?? null) === $_pending_placeholder_id) {
+                            $_bm2['job_id'] = $_bg_id;
+                            // Who may cancel it while it waits (cancel_agent_job): the client
+                            // shows the button only to them and administrators.
+                            $_bm2['job_by'] = (int)($_bg_actor['uid'] ?? 0);
+                            break;
+                        }
                     }
                     unset($_bm2);
 
@@ -2574,6 +2600,7 @@ if (isset($_REQUEST['action'])) {
                     'timestamp' => date('c'),
                     'text'      => '/aiJob #' . ($qj_ai['name'] ?? $qj_ai_name) . ' ' . $qj_typed,
                 ];
+                $qj_req_id = (int)$qj_chat['nextMessageId'];
                 $qj_chat['nextMessageId']++;
                 // Placeholder the runner fills in. 'job_id' marks it as job-backed so
                 // the chat poll's stale-pending sweep leaves it alone (see chat_messages).
@@ -2586,7 +2613,9 @@ if (isset($_REQUEST['action'])) {
                     'text'      => '',
                     'pending'   => true,
                     'job_id'    => $qj_id,
-                ];
+                    'job_by'    => (int)$qj_uid,
+                    'request_id' => $qj_req_id,
+                ] + wiki_chat_client_ref();
                 $qj_chat['nextMessageId']++;
 
                 $qj_eta = agent_job_eta_minutes($qj_ahead);
@@ -2691,24 +2720,132 @@ if (isset($_REQUEST['action'])) {
                 break;
 
             case 'cancel_pending_chat_message':
+                // Cancel an inline AI reply. Named by the placeholder's `id`, or by the
+                // `ref` the browser sent with the message — the modal's Cancel can come
+                // before the browser has heard the placeholder's id. The run is told through
+                // its marker file and stops before its next model call; the request is taken
+                // back into the composer when it is the canceller's own (page_chat.php).
+                // A queued job is cancel_agent_job's: its run is not in a process to tell.
                 $file_path = sanitize_path($_POST['file']);
                 $msg_id = (int)($_POST['id'] ?? 0);
-                $chat_data = json_decode(file_get_contents($file_path), true);
-                if ($chat_data === null) throw new Exception('Invalid chat file.');
-                $cancelled = false;
-                foreach ($chat_data['messages'] as &$_cm) {
-                    if ((int)($_cm['id'] ?? -1) === $msg_id && !empty($_cm['pending'])) {
-                        $_cm['text'] = '⚠️ Request cancelled.';
-                        $_cm['timestamp'] = date('c');
-                        unset($_cm['pending']);
-                        $cancelled = true;
+                $cp_ref = (string)($_POST['ref'] ?? '');
+                $cp_uid = AUTHENTICATION_ENABLED ? (int)($_SESSION['user']['uid'] ?? -1) : 0;
+                $cp_restore = null;
+                $cp_release = wiki_chat_lock($file_path);
+                try {
+                    $chat_data = json_decode((string)file_get_contents($file_path), true);
+                    if ($chat_data === null) throw new Exception('Invalid chat file.');
+                    $cp_msg = null;
+                    foreach ($chat_data['messages'] as $_cm) {
+                        if (empty($_cm['pending']) || !empty($_cm['job_id'])) continue;
+                        if (($msg_id > 0 && (int)($_cm['id'] ?? -1) === $msg_id)
+                            || ($cp_ref !== '' && ($_cm['client_ref'] ?? '') === $cp_ref)) { $cp_msg = $_cm; break; }
+                    }
+                    if ($cp_msg === null) throw new Exception('No pending message found with that ID.');
+                    $msg_id = (int)$cp_msg['id'];
+                    // Who asked may cancel, and an administrator. A placeholder from before
+                    // `request_id` names nobody, and stays as open as it always was.
+                    if (isset($cp_msg['request_id']) && get_current_role() !== 'admin') {
+                        foreach ($chat_data['messages'] as $_cm) {
+                            if ((int)($_cm['id'] ?? -1) === (int)$cp_msg['request_id'] && (int)($_cm['uid'] ?? -1) !== $cp_uid) {
+                                throw new Exception('Only the person who asked, or an administrator, can cancel this.');
+                            }
+                        }
+                    }
+                    @touch(wiki_chat_cancel_marker($file_path, $msg_id));
+                    $cp_restore = wiki_chat_take_back($chat_data, $msg_id, $cp_uid);
+                    if ($cp_restore === null) {
+                        foreach ($chat_data['messages'] as &$_cm) {
+                            if ((int)($_cm['id'] ?? -1) !== $msg_id) continue;
+                            $_cm['text'] = '⚠️ Request cancelled.';
+                            $_cm['timestamp'] = date('c');
+                            unset($_cm['pending']);
+                            break;
+                        }
+                        unset($_cm);
+                    }
+                    wiki_chat_write($file_path, $chat_data);
+                } finally {
+                    $cp_release();
+                }
+                echo json_encode(['success' => true, 'data' => $chat_data, 'restore_text' => $cp_restore]);
+                break;
+
+            case 'cancel_agent_job':
+                // Cancel a job-backed placeholder's job while it is still waiting for the
+                // runner. The queue is the authority: the job is switched to `cancelled`
+                // under the queue lock, and only if it is still `queued`, so it can never
+                // race a runner claiming it — whichever takes the lock first wins, and a job
+                // that has started is refused rather than half-stopped. Only then does the
+                // placeholder change. The requester or an administrator may cancel.
+                $cj_path = sanitize_path($_POST['file'] ?? '');
+                $cj_msg  = (int)($_POST['id'] ?? 0);
+                if (!is_file($cj_path)) throw new Exception('Chat file not found.');
+                $cj_chat = json_decode((string)file_get_contents($cj_path), true);
+                if (!is_array($cj_chat['messages'] ?? null)) throw new Exception('Invalid chat file.');
+                $cj_job = null;
+                foreach ($cj_chat['messages'] as $_cjm) {
+                    if ((int)($_cjm['id'] ?? -1) === $cj_msg && !empty($_cjm['pending']) && !empty($_cjm['job_id'])) {
+                        $cj_job = (string)$_cjm['job_id'];
                         break;
                     }
                 }
-                unset($_cm);
-                if (!$cancelled) throw new Exception('No pending message found with that ID.');
-                wiki_chat_write($file_path, $chat_data);
-                echo json_encode(['success' => true, 'data' => $chat_data]);
+                if ($cj_job === null) throw new Exception('This job is no longer waiting — it may already have finished.');
+                $cj_actor = get_current_actor();
+                $cj_uid   = AUTHENTICATION_ENABLED ? (int)($cj_actor['uid'] ?? -1) : 0;
+                $cj_admin = get_current_role() === 'admin';
+                $cj_rel   = ltrim(str_replace(rtrim($space_dir, '/'), '', $cj_path), '/');
+                $cj_res = agent_job_queue_mutate(function (array &$jobs) use ($cj_job, $cj_uid, $cj_admin, $cj_rel, $cj_msg, $cj_actor) {
+                    foreach ($jobs as &$j) {
+                        if (($j['id'] ?? '') !== $cj_job) continue;
+                        // The placeholder must be the one this job replies to, or any thread
+                        // the caller can write could name another thread's job.
+                        if (($j['reply_to']['chat'] ?? '') !== $cj_rel || (int)($j['reply_to']['message_id'] ?? 0) !== $cj_msg) return 'missing';
+                        if (!$cj_admin && (int)($j['requested_by']['uid'] ?? -1) !== $cj_uid) return 'denied';
+                        if (($j['state'] ?? '') !== 'queued') return 'started';
+                        $j['state']        = 'cancelled';
+                        $j['finished_at']  = date('c');
+                        $j['cancelled_by'] = ['uid' => $cj_uid, 'name' => $cj_actor['name'] ?? 'Local User'];
+                        agent_job_announce($j);
+                        return 'ok';
+                    }
+                    return 'missing';
+                });
+                if ($cj_res === 'denied')  throw new Exception('Only the person who asked for this job, or an administrator, can cancel it.');
+                if ($cj_res === 'started') throw new Exception('The job has already started and can no longer be cancelled.');
+                $cj_who = AUTHENTICATION_ENABLED ? ($cj_actor['name'] ?? '') : '';
+                // 'missing': no queue entry behind the placeholder (pruned, or the queue file
+                // was lost) — nothing will ever run it, so it is resolved rather than refused.
+                // The lock the runner's delivery takes, so the placeholder is never rewritten
+                // by both at once.
+                $cj_release = wiki_chat_lock($cj_path);
+                try {
+                    $cj_chat = json_decode((string)file_get_contents($cj_path), true);
+                    // The asker's own request goes back into their composer, to be changed
+                    // and sent again (page_chat.php); otherwise the placeholder says who
+                    // cancelled it.
+                    $cj_restore = wiki_chat_take_back($cj_chat, $cj_msg, $cj_uid);
+                    if ($cj_restore === null) {
+                        foreach ($cj_chat['messages'] as &$_cjm) {
+                            if ((int)($_cjm['id'] ?? -1) !== $cj_msg) continue;
+                            unset($_cjm['pending']);
+                            // Stored in English for every other reader of the file (exports,
+                            // AI transcripts); `notice` lets the chat views word it in the
+                            // reader's language.
+                            $_cjm['text']         = '⚠️ Job cancelled' . ($cj_who !== '' ? ' by ' . $cj_who : '') . ' before it started.';
+                            $_cjm['notice']       = 'job_cancelled';
+                            $_cjm['cancelled_by'] = $cj_who;
+                            $_cjm['timestamp']    = date('c');
+                            break;
+                        }
+                        unset($_cjm);
+                    }
+                    wiki_chat_write($cj_path, $cj_chat);
+                } finally {
+                    $cj_release();
+                    @unlink($cj_path . '.ai-status.' . $cj_msg);
+                }
+                echo json_encode(['success' => true, 'data' => $cj_chat, 'restore_text' => $cj_restore]);
                 break;
 
             case 'update_chat_topic':

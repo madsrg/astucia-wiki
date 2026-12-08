@@ -12,7 +12,8 @@ import { skillTypeahead } from '../core/skills.js';
 import { t } from '../i18n/index.js';
 import { EMOJIS } from '../core/emojis.js';
 import { openAiModal, closeAiModal, checkAiModal, startStatusPoll } from '../core/ai_modal.js';
-import { aiStatusStep, jobStatusElementId, syncJobStatus, stopJobStatus } from '../core/ai_status.js';
+import { newClientRef, cancelAiRequest, restoreToComposer } from '../core/chat_cancel.js';
+import { aiStatusStep, jobStatusElementId, syncJobStatus, stopJobStatus, jobCancelButton } from '../core/ai_status.js';
 import { getFocusAi, setFocusAi, applyFocus, createFocusChip, firstMentionedAi } from '../core/chat_focus.js';
 import { openSaveMessageDialog } from '../chat_save/index.js';
 
@@ -321,6 +322,15 @@ const buildRow = (msg, grouped) => {
 
     // The wiki's reply when a switched-off AI user is mentioned: worded here, in the
     // reader's language, rather than taken from the stored English text.
+    // A queued job cancelled before it started (cancel_agent_job).
+    if (msg.notice === 'job_cancelled') {
+        bubble.classList.add('chat-bubble-notice');
+        bubble.textContent = msg.cancelled_by ? t('chat.job-cancelled-by', { name: msg.cancelled_by }) : t('chat.job-cancelled');
+        col.appendChild(bubble);
+        row.appendChild(col);
+        return row;
+    }
+
     if (msg.notice === 'ai_disabled' || msg.notice === 'ai_limit') {
         bubble.classList.add('chat-bubble-notice');
         // ai_limit: a daily token limit stopped the run before it started (ai_usage.php),
@@ -347,6 +357,11 @@ const buildRow = (msg, grouped) => {
         bubble.innerHTML = `<span class="chat-pending-indicator chat-pending-queued">`
             + `<span class="chat-spinner"></span>`
             + `<span id="${jobStatusElementId(msg.id)}">${escHtml(jobLabel)}</span></span>`;
+        const cancelJob = jobCancelButton(msg, () => _chatPath, (data, restoreText) => {
+            takeBackRender(data);
+            restoreToComposer(document.getElementById('chat-input'), restoreText, autoResize);
+        });
+        if (cancelJob) bubble.appendChild(cancelJob);
         col.appendChild(bubble);
         row.appendChild(col);
         return row;
@@ -831,6 +846,29 @@ const setupMentionAutocomplete = (textarea, popup) => {
 
 // ── Auto-resize textarea ──────────────────────────────────────────────────────
 
+/**
+ * Cancel an AI request and take it back into the composer (core/chat_cancel.js) — from
+ * the "AI is working" modal, by the reference the message was sent with.
+ */
+const cancelInline = async ({ id = null, ref = null, typed = '' } = {}) => {
+    const file = _chatPath;
+    const r = await cancelAiRequest({ file, id, ref, typed });
+    if (_chatPath !== file) return;
+    if (r.error !== undefined) { showToast(r.error || t('chat.cancel-failed'), 'error'); return; }
+    if (r.tooLate) { showToast(t('chat.cancel-too-late'), 'info'); return; }
+    if (r.data) takeBackRender(r.data);
+    restoreToComposer(document.getElementById('chat-input'), r.restoreText, autoResize);
+};
+
+/** Redraw after a cancel removed messages, keeping the reader's place. */
+const takeBackRender = (data) => {
+    const msgEl    = document.getElementById('chat-messages');
+    const atBottom = msgEl ? isNearBottom(msgEl) : true;
+    const savedTop = msgEl ? msgEl.scrollTop : 0;
+    renderChatView(_applyFullDataToWindow(data), _hasMore, false);
+    if (msgEl) msgEl.scrollTop = atBottom ? msgEl.scrollHeight : savedTop;
+};
+
 const autoResize = (el) => {
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 120) + 'px';
@@ -876,6 +914,7 @@ export const init = () => {
     const sendMessageNow = async () => {
         let text = textarea.value.trim();
         if (!text) return;
+        const typed = text;     // what goes back in the box if the message never arrives
 
         // "New Topic" checkbox: reset the AI's context for this message, exactly as
         // typing /newTopic does. Consume (uncheck) it on any real submit; only
@@ -995,18 +1034,23 @@ export const init = () => {
         const hasAiMention = !!mentionedAi;
 
         let abortCtrl = null;
+        // Names this message's AI placeholder before its id is known (core/chat_cancel.js).
+        const clientRef = newClientRef();
 
         // A background AI is queued, not awaited — opening the waiting modal would only
         // flash it up and take it away again when the ETA comes back.
         if (hasAiMention && !mentionedAi.always_background) {
             abortCtrl = new AbortController();
-            openAiModal(mentionedAi.name, () => abortCtrl.abort());
+            openAiModal(mentionedAi.name, () => {
+            abortCtrl.abort();
+            cancelInline({ ref: clientRef, typed });
+        });
         }
 
         sendBtn.disabled = true;
         let res;
         try {
-            res = await api.call('post_chat_message', { file: _chatPath, text }, 'POST', abortCtrl?.signal);
+            res = await api.call('post_chat_message', { file: _chatPath, text, client_ref: clientRef }, 'POST', abortCtrl?.signal);
         } finally {
             sendBtn.disabled = false;
         }

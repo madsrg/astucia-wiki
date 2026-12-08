@@ -13,6 +13,7 @@
 // bug nobody notices until they are on screen together.
 import { api } from './api.js';
 import { t } from '../i18n/index.js';
+import { confirmModal, showToast } from './utils.js';
 
 const STEP_KEYS = {
     preparing:      'ai.step-preparing',
@@ -45,6 +46,45 @@ export const aiStatusStep = (d) => {
 /** The span a queued job's status is written into, by message id. */
 export const jobStatusElementId = (msgId) => `ai-job-status-${msgId}`;
 
+/** The Cancel button of a queued job's placeholder, by message id. */
+const jobCancelElementId = (msgId) => `ai-job-cancel-${msgId}`;
+
+/**
+ * The Cancel button for a job-backed placeholder that is still waiting for the runner,
+ * or null when there is nothing this reader may cancel. Shared by the full chat view and
+ * Page Chat so the rule is in one place: only while the job has not started (no status
+ * yet — the poll below removes the button the moment one appears), and only for the
+ * person who asked (`job_by`) or an administrator. The server decides again
+ * (`cancel_agent_job`), under the queue lock, so a job the runner claims between the
+ * click and the request is refused rather than cancelled half-way.
+ *
+ * `getPath()` is read at click time, not at render: the full chat view renders a thread
+ * before it records which file that is. `onDone(data)` gets the thread as the server
+ * rewrote it.
+ */
+export const jobCancelButton = (msg, getPath, onDone) => {
+    if (!msg.pending || !msg.job_id || msg.ai_status) return null;
+    const isAdmin = (window.WIKI_ROLE || '') === 'admin';
+    const mine = msg.job_by !== undefined && msg.job_by === (window.WIKI_USER_UID ?? -1);
+    if (!mine && !isAdmin) return null;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = jobCancelElementId(msg.id);
+    btn.className = 'btn btn-sm btn-secondary chat-pending-cancel';
+    btn.textContent = t('btn.cancel');
+    btn.addEventListener('click', async () => {
+        const ok = await confirmModal(t('chat.job-cancel-confirm', { name: msg.name || 'AI' }),
+            { confirmLabel: t('chat.job-cancel-btn'), dangerous: true });
+        if (!ok) return;
+        btn.disabled = true;
+        const res = await api.call('cancel_agent_job', { file: getPath(), id: msg.id }, 'POST');
+        if (res.success) { onDone(res.data, res.restore_text ?? null); return; }
+        btn.disabled = false;
+        showToast(res.message || t('chat.job-cancel-failed'), 'error');
+    });
+    return btn;
+};
+
 // ── The queued-job poll ──────────────────────────────────────────────────────
 // Its own timer rather than riding the thread's `chat_messages` poll: that one drops to
 // 120 s once the realtime hub is live (a status write publishes no event, and one event
@@ -71,7 +111,11 @@ const _tick = async (filePath, msgId) => {
     const el = document.getElementById(jobStatusElementId(msgId));
     if (!el) return;
     const line = aiStatusStep(res?.data);
-    if (line) el.textContent = line;
+    if (line) {
+        el.textContent = line;
+        // The runner has started it: too late to cancel (the server would refuse anyway).
+        document.getElementById(jobCancelElementId(msgId))?.remove();
+    }
 };
 
 /**

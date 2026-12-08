@@ -34,6 +34,7 @@ const STATE_LABEL = {
     running: 'jobs.state-running',
     ok:      'jobs.state-ok',
     error:   'jobs.state-error',
+    cancelled: 'jobs.state-cancelled',
 };
 
 export const buildJobsTableHtml = (rows, runnerOk) => {

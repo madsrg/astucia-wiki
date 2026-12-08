@@ -156,6 +156,7 @@ function wiki_ai_handoff_queue(array $plan, string $chat_file, string $space_dir
                     . ' background jobs waiting for this conversation\'s requester, so this hand-off was not queued.';
             } else {
                 $m['job_id'] = $job_id;
+                $m['job_by'] = (int)($plan['origin']['uid'] ?? 0);
             }
             break;
         }

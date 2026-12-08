@@ -12,7 +12,8 @@ import { skillTypeahead } from '../core/skills.js';
 import { t } from '../i18n/index.js';
 import { EMOJIS } from '../core/emojis.js';
 import { openAiModal, closeAiModal, checkAiModal, startStatusPoll } from '../core/ai_modal.js';
-import { aiStatusStep, jobStatusElementId, syncJobStatus, stopJobStatus } from '../core/ai_status.js';
+import { newClientRef, cancelAiRequest, restoreToComposer } from '../core/chat_cancel.js';
+import { aiStatusStep, jobStatusElementId, syncJobStatus, stopJobStatus, jobCancelButton } from '../core/ai_status.js';
 import { getFocusAi, setFocusAi, renameFocusKey, applyFocus, createFocusChip, firstMentionedAi } from '../core/chat_focus.js';
 import { treeEntry, revealAndSelectFile, refreshFileTree } from '../file_tree/index.js';
 
@@ -144,6 +145,15 @@ const buildRow = (msg, grouped) => {
 
     // The wiki's reply when a switched-off AI user is mentioned: worded here, in the
     // reader's language, rather than taken from the stored English text.
+    // A queued job cancelled before it started (cancel_agent_job).
+    if (msg.notice === 'job_cancelled') {
+        bubble.classList.add('chat-bubble-notice');
+        bubble.textContent = msg.cancelled_by ? t('chat.job-cancelled-by', { name: msg.cancelled_by }) : t('chat.job-cancelled');
+        col.appendChild(bubble);
+        row.appendChild(col);
+        return row;
+    }
+
     if (msg.notice === 'ai_disabled' || msg.notice === 'ai_limit') {
         bubble.classList.add('chat-bubble-notice');
         // ai_limit: a daily token limit stopped the run before it started (ai_usage.php),
@@ -162,12 +172,18 @@ const buildRow = (msg, grouped) => {
         // branch was missing here, so a background AI's placeholder in a Page Chat showed
         // "Working…" and then falsely reported a timeout while its job sat in the queue.
         // Once the runner starts, it reports what it is doing (core/ai_status.js); it
-        // reads "Queued…" only while there is genuinely no run yet. There is no Cancel:
-        // the work belongs to the queue, not to this request.
+        // reads "Queued…" only while there is genuinely no run yet — and only then can it
+        // be cancelled, by whoever asked or an administrator (jobCancelButton).
         const jobLabel = aiStatusStep(msg.ai_status) || t('chat.job-queued');
         bubble.innerHTML = `<span class="chat-pending-indicator chat-pending-queued">`
             + `<span class="chat-spinner"></span>`
             + `<span id="${jobStatusElementId(msg.id)}">${esc(jobLabel)}</span></span>`;
+        const cancelJob = jobCancelButton(msg, () => _pcPath, (data, restoreText) => {
+            _pcData = data;
+            renderMessages(_pcData.messages || [], false);
+            restoreToComposer(document.getElementById('pc-input'), restoreText, autoResize);
+        });
+        if (cancelJob) bubble.appendChild(cancelJob);
         col.appendChild(bubble);
         row.appendChild(col);
         return row;
@@ -185,11 +201,9 @@ const buildRow = (msg, grouped) => {
             cancelBtn.textContent = t('btn.cancel');
             cancelBtn.addEventListener('click', async () => {
                 cancelBtn.disabled = true;
-                const res = await api.call('cancel_pending_chat_message', { file: _pcPath, id: msg.id }, 'POST');
-                if (res.success) {
-                    _pcData = res.data;
-                    renderMessages(_pcData.messages || [], false);
-                }
+                closeAiModal();
+                await cancelInline({ id: msg.id });
+                cancelBtn.disabled = false;
             });
             bubble.appendChild(cancelBtn);
             const capturedPath = _pcPath;
@@ -323,6 +337,20 @@ const startPoll = (path, initialMtime = 0) => {
 
 // ── Input / send ──────────────────────────────────────────────────────────────
 
+/**
+ * Cancel an AI request and take it back into the composer (core/chat_cancel.js) — from
+ * the modal (by the reference the message was sent with) or the bubble's Cancel (by id).
+ */
+const cancelInline = async ({ id = null, ref = null, typed = '' } = {}) => {
+    const file = _pcPath;
+    const r = await cancelAiRequest({ file, id, ref, typed });
+    if (_pcPath !== file) return;
+    if (r.error !== undefined) { showToast(r.error || t('chat.cancel-failed'), 'error'); return; }
+    if (r.tooLate) { showToast(t('chat.cancel-too-late'), 'info'); return; }
+    if (r.data) { _pcData = r.data; renderMessages(_pcData.messages || [], false); }
+    restoreToComposer(document.getElementById('pc-input'), r.restoreText, autoResize);
+};
+
 const autoResize = el => {
     el.style.height = 'auto';
     el.style.height = Math.min(el.scrollHeight, 100) + 'px';
@@ -334,6 +362,7 @@ const doSendNow = async () => {
     if (!textarea || !sendBtn || !_pcPath) return;
     let text = textarea.value.trim();
     if (!text) return;
+    const typed = text;     // what goes back in the box if the message never arrives
 
     // "New Topic" checkbox: reset the AI's context for this message, exactly as
     // typing /newTopic does. Consume (uncheck) it on any real submit; only
@@ -453,16 +482,21 @@ const doSendNow = async () => {
     const mentionedAi = focus.mentionedAi;
 
     let abortCtrl = null;
+    // Names this message's AI placeholder before its id is known (core/chat_cancel.js).
+    const clientRef = newClientRef();
     // A background AI is queued, not awaited (see modules/chat).
     if (mentionedAi && !mentionedAi.always_background) {
         abortCtrl = new AbortController();
-        openAiModal(mentionedAi.name, () => abortCtrl.abort());
+        openAiModal(mentionedAi.name, () => {
+            abortCtrl.abort();
+            cancelInline({ ref: clientRef, typed });
+        });
     }
 
     sendBtn.disabled = true;
     let res;
     try {
-        res = await api.call('post_chat_message', { file: _pcPath, text }, 'POST', abortCtrl?.signal);
+        res = await api.call('post_chat_message', { file: _pcPath, text, client_ref: clientRef }, 'POST', abortCtrl?.signal);
     } finally {
         sendBtn.disabled = false;
     }
