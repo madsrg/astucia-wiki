@@ -2551,6 +2551,10 @@ if (isset($_REQUEST['action'])) {
                 // queued from a thread is about that thread whichever way it was asked
                 // for. The typed prompt still comes last, so it remains the instruction.
                 $qj_page_ctx = wiki_page_context_prompt($qj_path, $space_dir, $indexer);
+                // What the person typed, for the message in the thread. $qj_prompt gains the
+                // thread's transcript below, which is for the AI — it used to be what the
+                // thread showed too, transcript and all.
+                $qj_typed = $qj_prompt;
                 $qj_history  = [];
                 $qj_now      = time();
                 foreach (wiki_chat_context_slice($qj_chat['messages'] ?? [],
@@ -2568,7 +2572,7 @@ if (isset($_REQUEST['action'])) {
                     'uid'       => AUTHENTICATION_ENABLED ? (int)($qj_actor['uid'] ?? 0) : 0,
                     'name'      => AUTHENTICATION_ENABLED ? ($qj_actor['name'] ?? 'Unknown') : 'Local User',
                     'timestamp' => date('c'),
-                    'text'      => '/aiJob #' . ($qj_ai['name'] ?? $qj_ai_name) . ' ' . $qj_prompt,
+                    'text'      => '/aiJob #' . ($qj_ai['name'] ?? $qj_ai_name) . ' ' . $qj_typed,
                 ];
                 $qj_chat['nextMessageId']++;
                 // Placeholder the runner fills in. 'job_id' marks it as job-backed so
