@@ -737,6 +737,13 @@ export default {
     'include.title':      'ページを取り込む',
 
     'img.title':          '画像を挿入',
+    'img.source-page': "このページ",
+    'img.source-library': "ファイルライブラリ",
+    'img.library-label': "ファイルライブラリ",
+    'img.no-libraries': "この Space にはファイルライブラリがありません。",
+    'img.library-no-images': "このフォルダーには画像がありません。",
+    'img.library-failed': "ライブラリを開けませんでした。",
+    'img.no-attachments': "このページにはまだ画像が添付されていません。",
     'img.selected':       '選択中: ',
     'img.width':          '幅: ',
     'img.height':         '高さ: ',

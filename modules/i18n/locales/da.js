@@ -289,6 +289,13 @@ export default {
     'include.title': 'Inkludér side',
 
     'img.title': 'Indsæt billede', 'img.selected': 'Valgt: ',
+    'img.source-page': "Denne side",
+    'img.source-library': "Filbibliotek",
+    'img.library-label': "Filbibliotek",
+    'img.no-libraries': "Der er ingen filbiblioteker i dette Space.",
+    'img.library-no-images': "Ingen billeder i denne mappe.",
+    'img.library-failed': "Biblioteket kunne ikke åbnes.",
+    'img.no-attachments': "Der er endnu ingen billeder vedhæftet denne side.",
     'img.width': 'Bredde: ', 'img.height': 'Højde: ',
     'img.insert-btn': 'Indsæt billede', 'img.upload-btn': 'Upload nyt billede',
 

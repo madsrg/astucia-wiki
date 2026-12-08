@@ -286,6 +286,13 @@ export default {
     'include.title': 'Inkludera sida',
 
     'img.title': 'Infoga bild', 'img.selected': 'Vald: ',
+    'img.source-page': "Den här sidan",
+    'img.source-library': "Filbibliotek",
+    'img.library-label': "Filbibliotek",
+    'img.no-libraries': "Det finns inga filbibliotek i detta Space.",
+    'img.library-no-images': "Inga bilder i den här mappen.",
+    'img.library-failed': "Biblioteket kunde inte öppnas.",
+    'img.no-attachments': "Inga bilder har bifogats till den här sidan än.",
     'img.width': 'Bredd: ', 'img.height': 'Höjd: ',
     'img.insert-btn': 'Infoga bild', 'img.upload-btn': 'Ladda upp ny bild',
 

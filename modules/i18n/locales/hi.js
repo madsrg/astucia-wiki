@@ -435,6 +435,13 @@ export default {
     'include.title': 'पेज सम्मिलित करें',
 
     'img.title': 'छवि सम्मिलित करें',
+    'img.source-page': "यह पेज",
+    'img.source-library': "फ़ाइल लाइब्रेरी",
+    'img.library-label': "फ़ाइल लाइब्रेरी",
+    'img.no-libraries': "इस Space में कोई फ़ाइल लाइब्रेरी नहीं है।",
+    'img.library-no-images': "इस फ़ोल्डर में कोई चित्र नहीं है।",
+    'img.library-failed': "लाइब्रेरी नहीं खोली जा सकी।",
+    'img.no-attachments': "इस पेज पर अभी तक कोई चित्र संलग्न नहीं है।",
     'img.selected': 'चयनित: ',
     'img.width': 'चौड़ाई: ',
     'img.height': 'ऊँचाई: ',

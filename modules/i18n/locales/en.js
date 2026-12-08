@@ -737,6 +737,13 @@ export default {
     'include.title':      'Include Page',
 
     'img.title':          'Insert Image',
+    'img.source-page': "This page",
+    'img.source-library': "Files library",
+    'img.library-label': "Files library",
+    'img.no-libraries': "There are no files libraries in this Space.",
+    'img.library-no-images': "No images in this folder.",
+    'img.library-failed': "Could not open the library.",
+    'img.no-attachments': "No images attached to this page yet.",
     'img.selected':       'Selected: ',
     'img.width':          'Width: ',
     'img.height':         'Height: ',

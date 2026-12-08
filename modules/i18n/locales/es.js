@@ -286,6 +286,13 @@ export default {
     'include.title': 'Incluir página',
 
     'img.title': 'Insertar imagen', 'img.selected': 'Seleccionada: ',
+    'img.source-page': "Esta página",
+    'img.source-library': "Biblioteca de archivos",
+    'img.library-label': "Biblioteca de archivos",
+    'img.no-libraries': "No hay bibliotecas de archivos en este Space.",
+    'img.library-no-images': "No hay imágenes en esta carpeta.",
+    'img.library-failed': "No se pudo abrir la biblioteca.",
+    'img.no-attachments': "Esta página aún no tiene imágenes adjuntas.",
     'img.width': 'Ancho: ', 'img.height': 'Alto: ',
     'img.insert-btn': 'Insertar imagen', 'img.upload-btn': 'Subir nueva imagen',
 

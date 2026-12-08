@@ -6,7 +6,7 @@ import { state } from '../core/state.js';
 import { icons } from '../core/icons.js';
 import { insertMarkdown, insertBlock } from './editor.js';
 import { isHtmlPage, image as htmlImage } from './html_insert.js';
-import { showToast } from '../core/utils.js';
+import { showToast, getfileLink } from '../core/utils.js';
 import { imageMarkup } from './image_insert.js';
 import { t } from '../i18n/index.js';
 
@@ -75,7 +75,13 @@ export const openIncludeLightbox = async () => {
 
 // ── B: Insert Image ──────────────────────────────────────────────────────────
 
+// Space-relative path of the image chosen, from either source: a page attachment
+// (`Page.md.uploads/x.png`) or a file in a files library (`Media/Photos/x.png`). Both are
+// served by getfile.php the same way, so the insert below does not care which it was.
 let selectedImagePath = null;
+let imageSource = 'page';             // 'page' | 'library' — the dialog's two tabs
+let libPath = '';                     // the library being browsed, Space-relative
+let libSub  = '';                     // the folder inside it, library-relative
 
 const selectImage = (path, name) => {
     document.querySelectorAll('.image-attachment-item').forEach(b => {
@@ -95,7 +101,10 @@ const renderImageList = async (autoSelectPath = null) => {
     if (!result.success) return;
     const images = result.data.filter(isImageFile);
     if (images.length === 0) {
-        listEl.innerHTML = '<p class="insert-empty-msg">No images attached to this page yet.</p>';
+        const p = document.createElement('p');
+        p.className = 'insert-empty-msg';
+        p.textContent = t('img.no-attachments');
+        listEl.appendChild(p);
         return;
     }
     images.forEach(filename => {
@@ -111,13 +120,150 @@ const renderImageList = async (autoSelectPath = null) => {
     });
 };
 
+// ── Images from a files library ──────────────────────────────────────────────
+//
+// The second tab of Insert → Image: browse a files library of this Space and pick an image
+// from it. The page links to the file where it is — nothing is copied — so the image is the
+// library's: replacing it there changes it on the page, and deleting or renaming it breaks
+// the page's image (Content Health checks only `![[…]]` embeds, so it will not say so). The libraries come from the file tree the sidebar
+// already holds; their folders from list_folder_files, the files library's own listing.
+
+/** The files libraries in the current Space, Space-relative, from the loaded tree. */
+const librariesInTree = () => {
+    const out = [];
+    const walk = (items) => (items || []).forEach(i => {
+        if (i.type === 'filesfolder') out.push(i.path);
+        else if (i.children) walk(i.children);
+    });
+    walk(state.fullFileTree);
+    return out.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true }));
+};
+
+const fileSrc = (spacePath) => getfileLink(spacePath);   // parentheses encoded — see utils
+
+const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+};
+
+const renderLibrary = async () => {
+    const pane = document.getElementById('insert-image-library');
+    const libs = librariesInTree();
+    pane.replaceChildren();
+    if (!libs.length) { pane.appendChild(el('p', 'insert-empty-msg', t('img.no-libraries'))); return; }
+    if (!libs.includes(libPath)) { libPath = libs[0]; libSub = ''; }
+
+    const bar = el('div', 'insert-lib-bar');
+    if (libs.length > 1) {
+        const sel = el('select', 'form-control insert-lib-select');
+        sel.setAttribute('aria-label', t('img.library-label'));
+        libs.forEach(l => {
+            const o = el('option', '', l);
+            o.value = l;
+            o.selected = l === libPath;
+            sel.appendChild(o);
+        });
+        sel.addEventListener('change', () => { libPath = sel.value; libSub = ''; renderLibrary(); });
+        bar.appendChild(sel);
+    } else {
+        bar.appendChild(el('strong', 'insert-lib-name', libPath));
+    }
+    if (libSub) bar.appendChild(el('span', 'insert-lib-sub', '/ ' + libSub));
+    pane.appendChild(bar);
+
+    const grid = el('div', 'insert-lib-grid');
+    pane.appendChild(grid);
+    const res = await api.call('list_folder_files', { folder_path: libPath, sub: libSub });
+    if (!res?.success) { grid.appendChild(el('p', 'insert-empty-msg', res?.message || t('img.library-failed'))); return; }
+
+    const open = (sub) => { libSub = sub; renderLibrary(); };
+    if (libSub) {
+        const up = el('button', 'insert-lib-item insert-lib-folder');
+        up.type = 'button';
+        up.innerHTML = icons.up;
+        up.appendChild(el('span', 'insert-lib-label', '..'));
+        up.title = t('folder.up');
+        up.addEventListener('click', () => open(libSub.includes('/') ? libSub.slice(0, libSub.lastIndexOf('/')) : ''));
+        grid.appendChild(up);
+    }
+    const entries = res.data || [];
+    entries.filter(e => e.type === 'dir').forEach(d => {
+        const b = el('button', 'insert-lib-item insert-lib-folder');
+        b.type = 'button';
+        b.innerHTML = icons.folder;
+        b.appendChild(el('span', 'insert-lib-label', d.name));
+        b.title = d.name;
+        b.addEventListener('click', () => open(d.rel));
+        grid.appendChild(b);
+    });
+    const images = entries.filter(e => e.type === 'file' && isImageFile(e.name));
+    images.forEach(f => {
+        const spacePath = libPath + '/' + f.rel;
+        const b = el('button', 'insert-lib-item insert-lib-image image-attachment-item');
+        b.type = 'button';
+        b.dataset.path = spacePath;
+        b.title = f.name;
+        const img = el('img', 'insert-lib-thumb');
+        img.src = fileSrc(spacePath);
+        img.alt = '';
+        img.loading = 'lazy';
+        b.append(img, el('span', 'insert-lib-label', f.name));
+        b.addEventListener('click', () => selectImage(spacePath, f.name));
+        b.addEventListener('dblclick', () => { selectImage(spacePath, f.name); document.getElementById('insert-image-confirm-btn').click(); });
+        grid.appendChild(b);
+        if (spacePath === selectedImagePath) b.classList.add('selected');
+    });
+    if (!images.length && !entries.some(e => e.type === 'dir')) grid.appendChild(el('p', 'insert-empty-msg', t('img.library-no-images')));
+};
+
+/** Show one tab of the dialog: the page's attachments, or a files library. */
+const showImageSource = async (src) => {
+    imageSource = src;
+    document.querySelectorAll('#insert-image-tabs [data-src]').forEach(b => {
+        const on = b.dataset.src === src;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.getElementById('image-attachment-list').classList.toggle('hidden', src !== 'page');
+    document.querySelector('#insert-image-lightbox .insert-image-upload')?.classList.toggle('hidden', src !== 'page');
+    document.getElementById('insert-image-library').classList.toggle('hidden', src !== 'library');
+    if (src === 'library') await renderLibrary(); else await renderImageList(selectedImagePath);
+};
+
+/** The tab bar and the library pane, made once, above the attachment list. */
+const ensureImageTabs = () => {
+    if (document.getElementById('insert-image-tabs')) return;
+    const list = document.getElementById('image-attachment-list');
+    const tabs = el('div', 'insert-image-tabs');
+    tabs.id = 'insert-image-tabs';
+    tabs.setAttribute('role', 'tablist');
+    [['page', 'img.source-page'], ['library', 'img.source-library']].forEach(([src, key]) => {
+        const b = el('button', 'insert-image-tab', t(key));
+        b.type = 'button';
+        b.dataset.src = src;
+        b.setAttribute('role', 'tab');
+        b.addEventListener('click', () => showImageSource(src));
+        tabs.appendChild(b);
+    });
+    const pane = el('div', 'insert-image-library hidden');
+    pane.id = 'insert-image-library';
+    list.before(tabs);
+    list.after(pane);
+};
+
 export const openImageLightbox = async () => {
     selectedImagePath = null;
     document.getElementById('insert-image-selected').classList.add('hidden');
     document.getElementById('insert-image-confirm-btn').disabled = true;
     document.getElementById('insert-image-width').value = '';
     document.getElementById('insert-image-height').value = '';
-    await renderImageList();
+    ensureImageTabs();
+    // The tabs only when there is a library to choose from; the last tab used otherwise.
+    const hasLibs = librariesInTree().length > 0;
+    document.getElementById('insert-image-tabs').classList.toggle('hidden', !hasLibs);
+    await showImageSource(hasLibs ? imageSource : 'page');
     document.getElementById('insert-image-lightbox').classList.remove('hidden');
 };
 
@@ -225,8 +371,7 @@ export const init = () => {
         if (!selectedImagePath) return;
         const w = document.getElementById('insert-image-width').value.trim();
         const h = document.getElementById('insert-image-height').value.trim();
-        const _sp = state.currentSpace ? `&space=${encodeURIComponent(state.currentSpace)}` : '';
-        const url = `getfile.php?path=${encodeURIComponent(selectedImagePath)}${_sp}`;
+        const url = fileSrc(selectedImagePath);
         const filename = selectedImagePath.split('/').pop();
         if (isHtmlPage()) {
             htmlImage(url, filename, w, h);

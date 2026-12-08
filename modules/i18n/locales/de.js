@@ -286,6 +286,13 @@ export default {
     'include.title': 'Seite einbinden',
 
     'img.title': 'Bild einfügen', 'img.selected': 'Ausgewählt: ',
+    'img.source-page': "Diese Seite",
+    'img.source-library': "Dateibibliothek",
+    'img.library-label': "Dateibibliothek",
+    'img.no-libraries': "In diesem Space gibt es keine Dateibibliotheken.",
+    'img.library-no-images': "Keine Bilder in diesem Ordner.",
+    'img.library-failed': "Die Bibliothek konnte nicht geöffnet werden.",
+    'img.no-attachments': "Dieser Seite sind noch keine Bilder angehängt.",
     'img.width': 'Breite: ', 'img.height': 'Höhe: ',
     'img.insert-btn': 'Bild einfügen', 'img.upload-btn': 'Neues Bild hochladen',
 
