@@ -90,24 +90,33 @@ function wiki_mention_spaces(?array $allowed): array {
 const WIKI_MENTION_END = '(?!\\w)(?![.-]\\w)';
 
 /**
- * Which AI user a message addresses, or null if none.
+ * Which AI user a message addresses, or null if none: **the first one mentioned**. Any
+ * other AI user named in the message is only text — it is in the thread, so the one that
+ * answers sees it, and that one can hand over to it by mentioning it in its reply.
  *
- * Longest name first, so a name that is a prefix of another cannot claim the mention
- * even where the boundary alone would allow it (names may contain spaces, which the
- * boundary cannot see past). One resolver, because api.php decides *twice* whether a
- * message triggers an AI — once to write the placeholder and once to route it — and the
- * two disagreeing is the failure this replaces.
+ * The longest name only breaks a tie at the *same* position, so a name that is a prefix
+ * of another ("Bot" in "#Bot Pro") cannot claim the mention even where the boundary alone
+ * would allow it (names may contain spaces, which the boundary cannot see past). It used to
+ * decide outright — the longest name anywhere in the message won, so "#Writer … #Reviewer"
+ * started Reviewer. One resolver, because api.php decides *twice* whether a message
+ * triggers an AI — once to write the placeholder and once to route it — and the hand-off
+ * code a third time; the browser's composers follow the same rule (first mention).
  */
 function wiki_match_ai_mention(string $text, array $users): ?array {
     $ais = array_values(array_filter($users,
         fn($u) => !empty($u['is_ai']) && trim((string)($u['name'] ?? '')) !== ''));
     usort($ais, fn($a, $b) => mb_strlen((string)$b['name']) <=> mb_strlen((string)$a['name']));
+    $best = null; $best_at = PHP_INT_MAX;
     foreach ($ais as $u) {
-        if (preg_match('/(^|[\s,])[@#]' . preg_quote((string)$u['name'], '/') . WIKI_MENTION_END . '/iu', $text)) {
-            return $u;
+        if (preg_match('/(^|[\s,])[@#]' . preg_quote((string)$u['name'], '/') . WIKI_MENTION_END . '/iu',
+                       $text, $m, PREG_OFFSET_CAPTURE)) {
+            // Where the sigil is: the match starts at the separator before it, if any.
+            $at = $m[0][1] + strlen($m[1][0]);
+            // Strictly earlier: at the same spot the longer name, tried first, keeps it.
+            if ($at < $best_at) { $best = $u; $best_at = $at; }
         }
     }
-    return null;
+    return $best;
 }
 
 /**

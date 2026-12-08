@@ -30,6 +30,12 @@ PLAIN='{"uid":-8,"name":"gpt120","role":"editor","is_ai":true,
         "ai_config":{"provider":"openai","model":"m","api_key":"k"}}'
 BG='{"uid":-9,"name":"gpt120-think","role":"editor","is_ai":true,
      "ai_config":{"provider":"openai","model":"m","api_key":"k","always_background":true}}'
+# Two more, both queued so nothing calls a model: a short name and a longer one. The longer
+# name used to win wherever it stood in the message.
+WRITER='{"uid":-10,"name":"Writer","role":"editor","is_ai":true,
+         "ai_config":{"provider":"openai","model":"m","api_key":"k","always_background":true}}'
+REVIEWER='{"uid":-11,"name":"Reviewer","role":"editor","is_ai":true,
+           "ai_config":{"provider":"openai","model":"m","api_key":"k","always_background":true}}'
 
 # Who answered, and whether the placeholder is job-backed. Fresh thread each time.
 ask() {  # ask <thread> <text>
@@ -47,9 +53,9 @@ print('name=' + (p[0]['name'] if p else '(none)'), 'job=' + ('yes' if p and p[0]
 for order in 'plain-first' 'background-first'; do
     section "users.json order: $order"
     if [ "$order" = plain-first ]; then
-        fixture_users "{\"users\":[$ADMIN,$PLAIN,$BG]}"
+        fixture_users "{\"users\":[$ADMIN,$PLAIN,$BG,$WRITER,$REVIEWER]}"
     else
-        fixture_users "{\"users\":[$ADMIN,$BG,$PLAIN]}"
+        fixture_users "{\"users\":[$ADMIN,$REVIEWER,$WRITER,$BG,$PLAIN]}"
     fi
     fixture_login "$JAR" "uid=1&sub=s1&name=Alice&role=admin"
     # Queued jobs survive between passes and the per-user cap is 3, at which point the
@@ -72,6 +78,23 @@ for order in 'plain-first' 'background-first'; do
     assert_contains "mid-sentence, comma after"   'name=gpt120-think' "$r"
     r=$(ask t5 'ask @gpt120-think about it')
     assert_contains "@ still triggers an AI"      'name=gpt120-think' "$r"
+
+    # Two AI users in one message: the first one mentioned answers, whatever the lengths of
+    # their names or their order in users.json. The other is only text in the thread.
+    printf '%s' '{"jobs":[]}' > "$WIKI_SYS/agent_jobs_queue.json"
+    r=$(ask t6 '#Writer draft it, then #Reviewer check it')
+    assert_contains "two AI users: the first mentioned answers"      'name=Writer'   "$r"
+    printf '%s' '{"jobs":[]}' > "$WIKI_SYS/agent_jobs_queue.json"
+    r=$(ask t7 '#Reviewer check it, then #Writer fix it')
+    assert_contains "  and the other way round (control)"            'name=Reviewer' "$r"
+    printf '%s' '{"jobs":[]}' > "$WIKI_SYS/agent_jobs_queue.json"
+    r=$(ask t8 'thanks #gpt120 and #gpt120-think')
+    assert_contains "  a shorter name mentioned first still wins"    'name=gpt120 '  "$r"
+    printf '%s' '{"jobs":[]}' > "$WIKI_SYS/agent_jobs_queue.json"
+    r=$(ask t9 'over to you #Reviewer, cc #Writer')
+    assert_contains "  only one placeholder, for the first"          'name=Reviewer' "$r"
+    n=$(python3 -c 'import json,sys; print(sum(1 for m in json.load(open(sys.argv[1]))["messages"] if m.get("pending")))' "$WIKI_PAGES/Main/t9.chat")
+    assert_eq       "    the other is not started"                    1 "$n"
 done
 
 # The same boundary decides who a *person* mention names, in mentions.php.

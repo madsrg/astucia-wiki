@@ -93,3 +93,19 @@ export const createFocusChip = (inputAreaEl, textarea, { onExit }) => {
         },
     };
 };
+
+/**
+ * The AI user a message addresses: the **first** one mentioned (#Name, or @Name for an AI),
+ * as the server decides it (wiki_match_ai_mention in mentions.php). Any other AI user named
+ * later is only text. Both composers ask this, so the one they focus on and wait for is the
+ * one the server starts. A switched-off AI user is returned too — callers decide what that
+ * means. Tokens are taken whole (`[\w.-]*\w`), as the server's boundary does.
+ */
+export const firstMentionedAi = (text, aiUsers) => {
+    for (const m of (text.match(/[#@]([\w.-]*\w)/g) || [])) {
+        const name = m.slice(1).toLowerCase();
+        const u = aiUsers.find(a => (a.name || '').toLowerCase() === name);
+        if (u) return u;
+    }
+    return null;
+};

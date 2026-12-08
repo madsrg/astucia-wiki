@@ -13,7 +13,7 @@ import { t } from '../i18n/index.js';
 import { EMOJIS } from '../core/emojis.js';
 import { openAiModal, closeAiModal, checkAiModal, startStatusPoll } from '../core/ai_modal.js';
 import { aiStatusStep, jobStatusElementId, syncJobStatus, stopJobStatus } from '../core/ai_status.js';
-import { getFocusAi, setFocusAi, applyFocus, createFocusChip } from '../core/chat_focus.js';
+import { getFocusAi, setFocusAi, applyFocus, createFocusChip, firstMentionedAi } from '../core/chat_focus.js';
 import { openSaveMessageDialog } from '../chat_save/index.js';
 
 const REACTIONS  = ['👍','👎','❤️','😂','😮','🎉','🔥'];
@@ -973,7 +973,7 @@ export const init = () => {
         // A switched-off AI still counts as *mentioned* — otherwise the thread's focused AI
         // would be put in front of a message addressed to somebody else — but it is never
         // focused or awaited. The server posts the message and answers with a notice.
-        const mentionedAny = aiUsers.find(u => mentions.includes(u.name.toLowerCase()));
+        const mentionedAny = firstMentionedAi(text, aiUsers);   // the first one mentioned, as the server decides
         const explicitAi = mentionedAny && !mentionedAny.disabled ? mentionedAny : null;
 
         // Explicitly mentioning an AI focuses the chat on it; focus mode then
