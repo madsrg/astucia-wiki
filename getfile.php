@@ -119,9 +119,40 @@ if (isset($_GET['path'])) {
         // line break would end the header early. An ASCII fallback, plus RFC 5987 for the
         // real name.
         $ascii = preg_replace('/[^\x20-\x7E]|["\\\\]/', '_', $name);
+        $size = filesize($real_file_path);
+        // Nothing below writes to the session, and a file can take minutes to stream — a
+        // video in the files library's viewer above all. PHP's session lock would hold
+        // every other request from this person (the app's own polls included) until it
+        // finished.
+        session_write_close();
+
+        // One byte range (`Range: bytes=a-b`, `a-`, `-n`), which is what a <video> asks for
+        // to seek, and what Safari needs to play a video at all. Anything else — several
+        // ranges, a malformed header — gets the whole file, which the RFC allows.
+        $start = 0; $end = $size - 1; $partial = false;
+        if (preg_match('/^bytes=(\d*)-(\d*)$/', trim((string)($_SERVER['HTTP_RANGE'] ?? '')), $rm) && ($rm[1] !== '' || $rm[2] !== '')) {
+            if ($rm[1] === '') {                       // the last n bytes
+                $start = max(0, $size - (int)$rm[2]);
+            } else {
+                $start = (int)$rm[1];
+                if ($rm[2] !== '') $end = min($end, (int)$rm[2]);
+            }
+            if ($start > $end || $start >= $size) {
+                header('HTTP/1.1 416 Range Not Satisfiable');
+                header('Content-Range: bytes */' . $size);
+                exit;
+            }
+            $partial = true;
+        }
+
         header('Content-Type: ' . $mime);
         header('Content-Disposition: ' . $disposition . '; filename="' . $ascii . '"; filename*=UTF-8\'\'' . rawurlencode($name));
-        header('Content-Length: ' . filesize($real_file_path));
+        header('Accept-Ranges: bytes');
+        if ($partial) {
+            header('HTTP/1.1 206 Partial Content');
+            header('Content-Range: bytes ' . $start . '-' . $end . '/' . $size);
+        }
+        header('Content-Length: ' . ($end - $start + 1));
         header('X-Content-Type-Options: nosniff');
         // A document the browser would *run* — HTML, SVG, XML — is opened in a sandbox, as
         // an opaque origin with scripts off. Shown inline unsandboxed, an uploaded file
@@ -131,8 +162,16 @@ if (isset($_GET['path'])) {
             header('Content-Security-Policy: sandbox');
         }
         
-        // Output the file contents
-        readfile($real_file_path);
+        if (!$partial) { readfile($real_file_path); exit; }
+        $fh = fopen($real_file_path, 'rb');
+        fseek($fh, $start);
+        for ($left = $end - $start + 1; $left > 0 && !feof($fh); $left -= strlen($chunk)) {
+            $chunk = fread($fh, min(1 << 20, $left));
+            if ($chunk === false || $chunk === '') break;
+            echo $chunk;
+            flush();
+        }
+        fclose($fh);
         exit;
     }
 }
