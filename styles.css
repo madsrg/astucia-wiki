@@ -1888,6 +1888,7 @@ body.mobile #viewer-content .code-copy-btn { opacity: 1; }
 :is(.role-reader, .space-readonly) #ff-upload-btn,
 :is(.role-reader, .space-readonly) #ff-newfolder-btn,
 :is(.role-reader, .space-readonly) #ff-delete-sel-btn,
+:is(.role-reader, .space-readonly) #ff-rename-btn,
 :is(.role-reader, .space-readonly) .ff-del-btn,
 :is(.role-reader, .space-readonly) .ff-icon-del,
 :is(.role-reader, .space-readonly) .tag-remove,

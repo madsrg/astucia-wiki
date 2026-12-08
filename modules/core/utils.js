@@ -272,3 +272,50 @@ export const highlightMentions = (html) =>
         if (person !== undefined) return `${before}<span class="chat-mention">@${person}</span>`;
         return `<span class="chat-mention">#${ai}</span>`;
     });
+
+/**
+ * Write to the clipboard, with the `execCommand` path as a fallback.
+ *
+ * `navigator.clipboard` is undefined outside a secure context, and a wiki reached over
+ * plain HTTP on a LAN hostname is an ordinary install here — so on exactly the deployments
+ * where nothing else fails, a button whose only job is copying would never work at all.
+ *
+ * The reader's own selection is captured and put back: the selection toolbar
+ * (modules/selection_actions) is driven by it, so copying a block must not clear what they
+ * had highlighted as a side effect.
+ */
+export const writeClipboard = async (text) => {
+    if (navigator.clipboard?.writeText) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch { /* fall through — a denied permission or an insecure origin */ }
+    }
+
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');                 // no keyboard on iOS
+    ta.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
+    document.body.appendChild(ta);
+
+    const sel  = document.getSelection();
+    const prev = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    if (sel && prev) { sel.removeAllRanges(); sel.addRange(prev); }
+    return ok;
+};
+
+/**
+ * The link a page uses for a file of its Space — an attachment (`Page.md.uploads/x.png`) or
+ * a files-library file (`Media/x.png`): `getfile.php?path=<Space-relative>&space=<Space>`,
+ * relative, as Insert → Image writes it. `(` and `)` are encoded as well, which
+ * encodeURIComponent leaves alone: a `)` ends a Markdown link, and a library's
+ * never-overwrite naming makes `photo (1).png`.
+ */
+export const getfileLink = (spacePath, space = state.currentSpace) => {
+    const p = encodeURIComponent(spacePath).replace(/\(/g, '%28').replace(/\)/g, '%29');
+    return `getfile.php?path=${p}${space ? `&space=${encodeURIComponent(space)}` : ''}`;
+};

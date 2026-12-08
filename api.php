@@ -1085,7 +1085,7 @@ if (isset($_REQUEST['action'])) {
     $edit_actions  = ['save', 'create_file', 'save_message_page', 'create_folder', 'create_diagram', 'create_list', 'create_chat', 'create_search',
                       'post_chat_message', 'queue_agent_job', 'toggle_chat_debug', 'delete_chat_message', 'cancel_pending_chat_message', 'cancel_agent_job', 'update_chat_topic', 'purge_chat_messages', 'set_chat_retention', 'toggle_sticky',
                       'create_filesfolder', 'delete', 'move', 'copy_page', 'upload_attachment',
-                      'delete_attachment', 'upload_to_folder', 'delete_folder_file', 'create_library_folder', 'update_tags', 'sync_fm_tags',
+                      'delete_attachment', 'upload_to_folder', 'delete_folder_file', 'create_library_folder', 'rename_library_item', 'update_tags', 'sync_fm_tags',
                       'save_diagram_svg', 'upload_page', 'create_space', 'rename_space', 'set_git_commit', 'commit_snapshot', 'git_restore',
                       'retarget_wikilinks', 'set_frontmatter', 'geocode', 'generator_render', 'generator_detach', 'generator_preview', 'generator_sources', 'generator_create', 'generator_settings'];
     $admin_actions = ['admin_setup_status', 'admin_setup_startup', 'admin_mail_settings', 'admin_mail_test', 'admin_mail_save', 'admin_mail_remove', 'admin_get_generators', 'admin_chat_retention', 'admin_frontmatter_settings', 'admin_map_settings', 'admin_mention_settings', 'admin_ai_memory_settings', 'admin_ai_usage_settings', 'admin_ai_pause', 'admin_system_info', 'admin_prompt_gallery',
@@ -4693,6 +4693,39 @@ if (isset($_REQUEST['action'])) {
                 @chmod($ff_dir . '/' . $ff_final, 0644);
                 wiki_audit_object($_audit, rtrim((string)$_POST['folder_path'], '/') . '/' . ($ff_sub === '' ? '' : $ff_sub . '/') . $ff_final);
                 echo json_encode(['success' => true, 'name' => $ff_final, 'renamed' => $ff_final !== $ff_name]);
+                break;
+
+            case 'rename_library_item':
+                // A file (or folder) in a files library renamed where it is: `rel` the item,
+                // `name` the new name, which passes the library's name rule (no slashes, no
+                // leading dot — the same as an upload). Never overwrites. Links to the old
+                // name — a page's image, a copied link — stop working; nothing follows them.
+                $rl_lib = (string)($_POST['folder_path'] ?? '');
+                $rl_rel = (string)($_POST['rel'] ?? '');
+                if (trim($rl_rel, '/') === '') throw new Exception('Nothing to rename.');
+                [$rl_root, $rl_src, $rl_srel] = ff_library_dir($rl_lib, $rl_rel);
+                $rl_old  = basename($rl_srel);
+                $rl_new  = ff_clean_name((string)($_POST['name'] ?? ''));
+                $rl_dir  = dirname($rl_srel) === '.' ? '' : dirname($rl_srel);
+                $rl_nrel = ($rl_dir === '' ? '' : $rl_dir . '/') . $rl_new;
+                $rl_obj  = rtrim($rl_lib, '/') . '/';
+                wiki_audit_object($_audit, $rl_obj . $rl_srel);
+                if ($_audit !== null) $_audit['fields']['object_new'] = $rl_obj . $rl_nrel;
+                if (!file_exists($rl_src) && !is_link($rl_src)) throw new Exception('"' . $rl_old . '" is no longer there.');
+                if ($rl_new === $rl_old) { echo json_encode(['success' => true, 'unchanged' => true, 'rel' => $rl_srel]); break; }
+                $rl_root_real = realpath($rl_root);
+                $rl_parent = realpath(dirname($rl_src));
+                if ($rl_parent === false || ($rl_parent !== $rl_root_real && !str_starts_with($rl_parent, $rl_root_real . '/'))) {
+                    throw new Exception('Not inside the files library.');
+                }
+                $rl_target = dirname($rl_src) . '/' . $rl_new;
+                // Never overwrite. A change of case only is the same file on a case-insensitive
+                // disk, where file_exists() would say yes about the file itself.
+                if ((file_exists($rl_target) || is_link($rl_target)) && strcasecmp($rl_new, $rl_old) !== 0) {
+                    throw new Exception('"' . $rl_new . '" already exists in this folder.');
+                }
+                if (!@rename($rl_src, $rl_target)) throw new Exception('Rename failed.');
+                echo json_encode(['success' => true, 'rel' => $rl_nrel]);
                 break;
 
             case 'delete_folder_file':

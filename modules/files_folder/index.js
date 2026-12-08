@@ -5,7 +5,7 @@ import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { hidePageControls } from '../core/page_chrome.js';
 import { icons } from '../core/icons.js';
-import { showToast, confirmModal, promptModal, canUpload, uploadTooLarge } from '../core/utils.js';
+import { showToast, confirmModal, promptModal, canUpload, uploadTooLarge, writeClipboard, getfileLink } from '../core/utils.js';
 import { t } from '../i18n/index.js';
 import { mediaKind, openMediaViewer } from '../core/media_viewer.js';
 import { updateBreadcrumb, updateFavoriteBtn } from '../nav/index.js';
@@ -200,6 +200,8 @@ const syncSelection = () => {
     document.getElementById('ff-sel-clear')?.classList.toggle('hidden', !n);
     const set = (id, enabled) => { const b = document.getElementById(id); if (b) b.disabled = !enabled; };
     set('ff-open-btn', n === 1);
+    set('ff-rename-btn', n === 1 && canUpload());
+    set('ff-copylink-btn', n === 1);
     set('ff-download-btn', n > 0);
     set('ff-delete-sel-btn', n > 0 && canUpload());
 };
@@ -226,6 +228,73 @@ const deleteSelected = async () => {
     }
     showToast(failed ? t('files.delete-failed') : t('files.deleted-n', { n: entries.length }), failed ? 'error' : 'success');
     selected.clear();
+    if (libPath === lib && libSub === sub) loadFilesFolder(lib, sub);
+};
+
+/**
+ * Rename the one marked file, where it is (`rename_library_item`). The mark follows it.
+ * Links to the old name — a page's image, a copied link — stop working, and the toast says
+ * so: nothing in the wiki follows a library file's name.
+ */
+const renameSelected = async () => {
+    const [entry] = selectedEntries();
+    if (!entry || selected.size !== 1 || !canUpload()) return;
+    const name = (await promptModal(t('files.rename-prompt', { name: entry.name }), entry.name, '', icons.pencil))?.trim();
+    if (!name || name === entry.name) return;
+    const lib = libPath, sub = libSub;
+    const res = await api.call('rename_library_item', { folder_path: lib, rel: entry.rel, name }, 'POST');
+    if (!res.success) { showToast(res.message || t('files.rename-failed'), 'error'); return; }
+    selected.delete(entry.rel);
+    if (res.rel) selected.add(res.rel);
+    showToast(t('files.renamed'), 'success');
+    if (libPath === lib && libSub === sub) loadFilesFolder(lib, sub);
+};
+
+/**
+ * Copy the marked file's link — the form a page of this wiki uses (getfileLink), relative,
+ * so it keeps working when the wiki moves to another address. Where the clipboard cannot be
+ * written, the link is shown to copy by hand.
+ */
+const copySelectedLink = async () => {
+    const [entry] = selectedEntries();
+    if (!entry || selected.size !== 1) return;
+    const link = getfileLink(`${libPath}/${entry.rel}`);
+    if (await writeClipboard(link)) showToast(t('files.link-copied'), 'success');
+    else await promptModal(t('files.link-copy-manual'), link, '', icons.link);
+};
+
+// ── Moving by drag and drop ───────────────────────────────────────────────────
+//
+// Drag a file — or, when it is marked, every marked file — or a folder onto a folder row
+// (or the ".." row, one level up) to move it there, inside the same library. One
+// `move_library_item` request per item: each is checked and audited on its own, and a
+// failure (a name already taken, a folder into itself) names its item and leaves the
+// others moved. The drag carries its own type, so the pane's upload drop — which only
+// answers drags carrying "Files" — never mistakes it for files from the desktop.
+
+const DRAG_TYPE = 'application/x-astucia-library-items';
+let dragItems = null;            // rels being dragged within the shown library, or null
+
+/** May these items be dropped on the folder `dest` (library-relative)? */
+const canDropInto = (items, dest) => items.length > 0 && items.every(rel =>
+    rel !== dest                                   // not onto itself
+    && !(dest + '/').startsWith(rel + '/')         // a folder not into its own subfolders
+    && parentOf(rel) !== dest);                    // and not where it already is
+
+const moveItems = async (items, dest) => {
+    const lib = libPath, sub = libSub;
+    const failed = [];
+    for (const rel of items) {
+        const res = await api.call('move_library_item', { folder_path: lib, rel, dest }, 'POST');
+        if (res.success) selected.delete(rel);
+        else failed.push(res.message || rel);
+    }
+    const moved = items.length - failed.length;
+    if (!failed.length) {
+        showToast(moved === 1 ? t('files.moved-one', { name: items[0].split('/').pop() }) : t('files.moved-n', { n: moved }), 'success');
+    } else {
+        showToast(t('files.move-failed', { n: failed.length }) + ' ' + failed.join(' '), 'error');
+    }
     if (libPath === lib && libSub === sub) loadFilesFolder(lib, sub);
 };
 
@@ -983,6 +1052,8 @@ export const init = () => {
         if (entry && selected.size === 1) openFile(entry);
     });
     document.getElementById('ff-download-btn')?.addEventListener('click', () => downloadFiles(selectedEntries()));
+    document.getElementById('ff-rename-btn')?.addEventListener('click', renameSelected);
+    document.getElementById('ff-copylink-btn')?.addEventListener('click', copySelectedLink);
     document.getElementById('ff-delete-sel-btn')?.addEventListener('click', deleteSelected);
     document.getElementById('ff-sel-clear')?.addEventListener('click', clearSelection);
     // There is no data-i18n hook for aria-label, so the toolbar's name is set here.

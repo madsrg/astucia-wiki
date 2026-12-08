@@ -32,7 +32,7 @@
  * button on a diagram would be left floating beside it.
  */
 import { t } from '../i18n/index.js';
-import { showToast } from '../core/utils.js';
+import { showToast, writeClipboard } from '../core/utils.js';
 
 const svg = (inner) =>
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14" fill="none"
@@ -45,40 +45,8 @@ const DONE_ICON = svg('<polyline points="20 6 9 17 4 12"/>');
 
 const FEEDBACK_MS = 1600;
 
-/**
- * Write to the clipboard, with the `execCommand` path as a fallback.
- *
- * `navigator.clipboard` is undefined outside a secure context, and a wiki reached over
- * plain HTTP on a LAN hostname is an ordinary install here — so on exactly the deployments
- * where nothing else fails, a button whose only job is copying would never work at all.
- *
- * The reader's own selection is captured and put back: the selection toolbar
- * (modules/selection_actions) is driven by it, so copying a block must not clear what they
- * had highlighted as a side effect.
- */
-const writeClipboard = async (text) => {
-    if (navigator.clipboard?.writeText) {
-        try {
-            await navigator.clipboard.writeText(text);
-            return true;
-        } catch { /* fall through — a denied permission or an insecure origin */ }
-    }
-
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');                 // no keyboard on iOS
-    ta.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
-    document.body.appendChild(ta);
-
-    const sel  = document.getSelection();
-    const prev = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
-    ta.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch { ok = false; }
-    ta.remove();
-    if (sel && prev) { sel.removeAllRanges(); sel.addRange(prev); }
-    return ok;
-};
+// writeClipboard: core/utils.js — the clipboard API with the execCommand fallback a plain-
+// HTTP install needs (its doc comment says why), shared with the files library's Copy link.
 
 const flash = (btn, label, icon) => {
     btn.innerHTML = icon;
