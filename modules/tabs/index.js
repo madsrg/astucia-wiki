@@ -706,6 +706,12 @@ export const forget = (path) => {
     render(); persist();
 };
 
+/** Close every tab on a page under `folder` — a deleted folder takes its pages with it. */
+export const forgetUnder = (folder) => {
+    const prefix = folder.replace(/\/+$/, '') + '/';
+    ws().tabs.filter(tb => tb.path?.startsWith(prefix)).map(tb => tb.path).forEach(forget);
+};
+
 /**
  * Called by script.js after the space has changed and its file tree is loaded.
  * Returns the tab to reopen in the new space, or null to fall back to its start page.

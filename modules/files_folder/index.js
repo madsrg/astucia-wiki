@@ -9,7 +9,7 @@ import { showToast, confirmModal, promptModal, canUpload, uploadTooLarge, writeC
 import { t } from '../i18n/index.js';
 import { mediaKind, openMediaViewer } from '../core/media_viewer.js';
 import { updateBreadcrumb, updateFavoriteBtn } from '../nav/index.js';
-import { initBulk, rowCheckbox, syncBulk, showBulk, resetBulk, isSelectable } from './bulk.js';
+import { initBulk, rowCheckbox, syncBulk, showBulk, resetBulk, isSelectable, deletePages } from './bulk.js';
 import { foldPageChats, chatBadgeHtml } from '../core/page_chats.js';
 
 
@@ -1044,6 +1044,49 @@ const wirePageUpload = () => {
 
 const FOLDER_ACTION_IDS = ['rename-btn', 'move-btn', 'delete-btn'];
 
+// Empty folder: every file in it, and — only with "Include subfolders" ticked in the question
+// — its subfolders with everything in them (bulk.js → deletePages). Asks first, naming how
+// many; disabled when the folder holds nothing, hidden from readers, commenters and a
+// read-only Space (canUpload), where every delete would be refused anyway.
+const EMPTY_FOLDER_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="9.5" y1="11.5" x2="14.5" y2="16.5"/><line x1="14.5" y1="11.5" x2="9.5" y2="16.5"/></svg>';
+
+const escText = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const subfoldersOf = (items) => items.filter(i => !i.up && (i.type === 'folder' || i.type === 'filesfolder'));
+
+const emptyFolder = async () => {
+    const path = folderPath;
+    const files = folderItems.filter(isSelectable);
+    const subs  = subfoldersOf(folderItems);
+    if (!files.length && !subs.length) return;
+    // The checkbox is read after the answer: confirmModal leaves its message in place until
+    // the next question. Ticked from the start when there are no files to delete without it.
+    const asked = confirmModal(t('folder.empty-confirm'), {
+        messageHtml: `<p>${escText(t('folder.empty-detail', { n: files.length }))}</p>`
+            + (subs.length ? `<label class="ff-empty-subs"><input type="checkbox" id="ff-empty-subfolders"${files.length ? '' : ' checked'}> `
+                + `${escText(t('folder.empty-include-subs', { n: subs.length }))}</label>` : ''),
+        confirmLabel: t('folder.empty'), dangerous: true, icon: icons.trash });
+    const box = document.getElementById('ff-empty-subfolders');
+    if (!await asked || folderPath !== path) return;
+    const items = box?.checked ? [...files, ...subs] : files;
+    if (items.length) await deletePages(items);
+};
+
+const emptyFolderButton = () => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.id = 'ff-empty-folder-btn';
+    b.className = 'file-actions-menu-item file-actions-menu-item-danger';
+    b.innerHTML = EMPTY_FOLDER_ICON;
+    b.append(Object.assign(document.createElement('span'), { textContent: t('folder.empty') }));
+    b.disabled = !folderItems.some(isSelectable) && !subfoldersOf(folderItems).length;
+    if (b.disabled) b.title = t('folder.empty-none');
+    b.addEventListener('click', () => {
+        document.getElementById('ff-folder-actions-menu')?.classList.add('hidden');
+        emptyFolder();
+    });
+    return b;
+};
+
 const buildFolderActionsMenu = (menu) => {
     menu.innerHTML = '';
     FOLDER_ACTION_IDS.forEach((id, i) => {
@@ -1053,6 +1096,7 @@ const buildFolderActionsMenu = (menu) => {
             const sep = document.createElement('div');
             sep.className = 'file-actions-menu-sep';
             menu.appendChild(sep);
+            if (canUpload()) menu.appendChild(emptyFolderButton());
         }
         const b = document.createElement('button');
         b.type = 'button';

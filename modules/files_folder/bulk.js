@@ -158,8 +158,7 @@ export const syncBulk = () => {
  * Run `act(item)` for every selected page, one at a time, with progress in the bar.
  * `act` returns { ok: true } or { ok: false, why }. Failures stay selected and are listed.
  */
-const runEach = async (verbKey, act) => {
-    const items = [...selected.values()];
+const runEach = async (verbKey, act, items = [...selected.values()]) => {
     const failed = [];
     busy = true;
     syncBulk();
@@ -206,6 +205,25 @@ const deleteSelected = async () => {
         return { ok: false, why: reason(res) };
     });
     await report('folder.sel-deleted', result);
+};
+
+/**
+ * Folder menu → Empty folder: delete every page in the listed folder, and its subfolders only
+ * when "Include subfolders" was ticked — folders are not selectable above, for the reason
+ * given there, so they are never in `items` by accident. The same request as Delete, one item
+ * at a time, so a generated page or a frozen Space refuses as it always does, and what was
+ * refused is listed. A page's chat goes with its page (the listing folds it in); a subfolder
+ * is deleted with everything in it, as Delete does to a folder.
+ */
+export const deletePages = async (items) => {
+    if (!items.length || busy) return;
+    const { forget, forgetUnder } = await import('../tabs/index.js');
+    const result = await runEach('folder.sel-deleting', async (item) => {
+        const res = await api.call('delete', { path: item.path }, 'POST');
+        if (res.success) { forget(item.path); forgetUnder(item.path); return { ok: true }; }
+        return { ok: false, why: reason(res) };
+    }, items);
+    await report('folder.empty-done', result);
 };
 
 const moveSelected = async () => {
