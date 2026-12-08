@@ -4,7 +4,7 @@
 import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { refreshFileTree, revealAndSelectFile, treeEntry } from '../file_tree/index.js';
-import { showToast, confirmModal } from '../core/utils.js';
+import { showToast, confirmModal, canEditContent } from '../core/utils.js';
 import { t } from '../i18n/index.js';
 import { getTaxonomy, invalidateTaxonomy, indexByPath, flatten, normalizeTag, lc, tagLeaf } from '../core/taxonomy.js';
 import { openTagPicker } from './picker.js';
@@ -164,7 +164,7 @@ const renderFmNotice = () => {
     }
     box.classList.add('hidden');
     box.innerHTML = '';
-    if (!state.spaceFmTagsSync || state.spaceReadOnly || window.WIKI_ROLE === 'reader'
+    if (!state.spaceFmTagsSync || state.spaceReadOnly || !canEditContent()
         || state.currentPageType !== 'md' || !state.currentPageId) return;
 
     const fm = blockTags(state.currentPageFrontmatter) ?? [];

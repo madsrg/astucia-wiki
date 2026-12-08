@@ -17,7 +17,7 @@
 import { api } from '../core/api.js';
 import { watch, rtTopic } from '../realtime/index.js';
 import { state } from '../core/state.js';
-import { showStickyToast } from '../core/utils.js';
+import { showStickyToast, canEditContent } from '../core/utils.js';
 import { t } from '../i18n/index.js';
 
 const POLL_MS = 60000;
@@ -109,8 +109,8 @@ const poll = async () => {
 };
 
 export const init = () => {
-    // A reader cannot queue a job, so there is never anything here for them.
-    if (window.WIKI_ROLE === 'reader') return;
+    // A reader or a commenter cannot queue a job, so there is never anything here for them.
+    if (!canEditContent()) return;
     poll();
     // This is the poller push helps most: a job takes minutes, so a 60 s timer is the
     // difference between "it finished" and "it finished a minute ago". The runner publishes

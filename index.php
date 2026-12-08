@@ -57,7 +57,7 @@ $setupAutoshow = $userRole === 'admin' && !$isAnonymous && wiki_setup_autoshow()
     ?>
     <script type="importmap"><?php echo json_encode(['imports' => $moduleImports], JSON_UNESCAPED_SLASHES); ?></script>
 </head>
-<body class="role-<?php echo htmlspecialchars($userRole); ?>" data-mail-configured="<?php echo $mailConfigured; ?>" data-user-uid="<?php echo $currentUserUid; ?>" data-user-name="<?php echo $currentUserName; ?>">
+<body class="<?php echo $userRole === 'commenter' ? 'role-reader role-commenter' : 'role-' . htmlspecialchars($userRole); ?>" data-mail-configured="<?php echo $mailConfigured; ?>" data-user-uid="<?php echo $currentUserUid; ?>" data-user-name="<?php echo $currentUserName; ?>">
 
     <?php if (defined('ENVIRONMENT') && ENVIRONMENT !== 'production'): ?>
     <div class="env-banner env-banner-<?php echo htmlspecialchars(ENVIRONMENT); ?>">
@@ -1272,7 +1272,7 @@ $setupAutoshow = $userRole === 'admin' && !$isAnonymous && wiki_setup_autoshow()
                 <label class="pref-check"><input type="checkbox" id="pref-daily-digest"> <span data-i18n="prefs.digest-label">Subscribe to daily updates</span></label>
                 <p class="pref-hint" data-i18n="prefs.digest-hint">One email a day summarising pages created or updated in the last 24 hours.</p>
             </div>
-            <?php if ($userRole !== 'reader'): ?>
+            <?php if (in_array($userRole, ['admin', 'editor'], true)): ?>
             <div class="form-group">
                 <label class="pref-check"><input type="checkbox" id="pref-notify-agent-jobs"> <span data-i18n="prefs.job-notify-label">Email me when my AI jobs finish</span></label>
                 <p class="pref-hint" data-i18n="prefs.job-notify-hint">For /aiJob requests, which run in the background. The result is always posted back into the chat thread as well.</p>

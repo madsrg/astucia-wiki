@@ -1142,6 +1142,23 @@ if (isset($_REQUEST['action'])) {
         echo json_encode(['success' => false, 'message' => 'Readers cannot modify content.']);
         exit;
     }
+    // A commenter is a reader who may talk (accounts.php): post a message, delete their own
+    // (delete_chat_message checks the author), and open a page's thread — create_chat only
+    // for the sidecar of a page that exists, never a chat of their own anywhere else.
+    // An AI mention in what they post is ignored by post_chat_message itself.
+    if ($current_role === 'commenter' && in_array($requested_action, $edit_actions, true)) {
+        $_cm_ok = in_array($requested_action, ['post_chat_message', 'delete_chat_message'], true);
+        if ($requested_action === 'create_chat') {
+            $_cm_rel = (string)($_POST['path'] ?? '');
+            $_cm_ok  = (bool)preg_match('/\.chat$/i', $_cm_rel)
+                    && is_file(sanitize_path(preg_replace('/\.chat$/i', '.md', $_cm_rel)));
+        }
+        if (!$_cm_ok) {
+            wiki_audit_finish($_audit, 'failure', 'commenters can only take part in conversations', null, $_audit_space);
+            echo json_encode(['success' => false, 'message' => 'Commenters can post in chats but cannot modify content.']);
+            exit;
+        }
+    }
     if (in_array($requested_action, $admin_actions) && $current_role !== 'admin') {
         echo json_encode(['success' => false, 'message' => 'Admin access required.']);
         exit;
@@ -1712,6 +1729,7 @@ if (isset($_REQUEST['action'])) {
                 $_pending_ai_user       = null;
                 $_pending_placeholder_id = null;
                 $_ai_disabled_name      = null;
+                $_ai_ignored_name       = null;
                 if (!$ai_auth_user && !$is_action && defined('WIKI_SYSTEM_DATA') && file_exists(WIKI_SYSTEM_DATA . 'users.json')) {
                     // wiki_match_ai_mention() rather than a loop of its own: which AI a
                     // message addresses has to be answered the same way here and in the
@@ -1719,6 +1737,13 @@ if (isset($_REQUEST['action'])) {
                     // prefix of the mentioned one ("gpt120" for "#gpt120-think") claim it.
                     $_aiu = wiki_match_ai_mention($text,
                         json_decode(file_get_contents(WIKI_SYSTEM_DATA . 'users.json'), true)['users'] ?? []);
+                    // A commenter cannot start an AI user: the AI would write what they may
+                    // not (accounts.php). The message posts as written, with nothing added to
+                    // the thread; the response names the AI so the sender's browser says why.
+                    if ($_aiu !== null && get_current_role() === 'commenter') {
+                        $_ai_ignored_name = (string)$_aiu['name'];
+                        $_aiu = null;
+                    }
                     // A switched-off AI is still *matched* — so "#Atlas Pro" cannot fall
                     // through to an enabled "Atlas" — and answered with a notice in the
                     // thread, where everyone reading it sees why no reply is coming. Stored
@@ -1887,7 +1912,7 @@ if (isset($_REQUEST['action'])) {
                 wiki_mention_announce($stored_text, '', (int)($actor['uid'] ?? 0));
                 echo json_encode(['success' => true, 'data' => $chat_data,
                                   'async_ai' => $_pending_ai_user !== null, 'queued_job' => $_bg_job,
-                                  'ai_disabled' => $_ai_disabled_name]);
+                                  'ai_disabled' => $_ai_disabled_name, 'ai_ignored' => $_ai_ignored_name]);
 
                 if ($_pending_ai_user !== null) {
                     // Release session lock immediately so chat-poll requests are not blocked
@@ -4816,7 +4841,7 @@ if (isset($_REQUEST['action'])) {
                 $merged = [];
                 foreach ($incoming_users as $u) {
                     if (!is_array($u)) continue;
-                    $role = in_array($u['role'] ?? '', ['admin', 'editor', 'reader']) ? $u['role'] : 'editor';
+                    $role = in_array($u['role'] ?? '', WIKI_PERSON_ROLES, true) ? $u['role'] : 'editor';
                     $sv_spaces = array_key_exists('spaces', $u)
                         ? (is_array($u['spaces']) ? array_values(array_filter($u['spaces'], 'is_string')) : null)
                         : null;
@@ -5027,7 +5052,7 @@ if (isset($_REQUEST['action'])) {
 
             case 'admin_approve_request':
                 $approve_sub  = trim($_POST['sub'] ?? '');
-                $approve_role = in_array($_POST['role'] ?? '', ['admin', 'editor', 'reader']) ? $_POST['role'] : 'editor';
+                $approve_role = in_array($_POST['role'] ?? '', WIKI_PERSON_ROLES, true) ? $_POST['role'] : 'editor';
                 if (!$approve_sub) throw new Exception('Missing sub.');
                 // An identity that already signs in to an account must not get a second one.
                 if (wiki_find_user_index_by_sub(wiki_users_list(), $approve_sub) !== null) {
@@ -6611,13 +6636,14 @@ if (isset($_REQUEST['action'])) {
                 // Likewise the wiki's tools for the Tools tab (US-0025): name and whether it
                 // writes, in definition order — the form groups them and words them.
                 echo json_encode(['success' => true, 'data' => $ai_users_out, 'avatars' => wiki_ai_avatar_ids(),
-                    'wiki_tools' => array_map(fn($n) => ['name' => $n, 'write' => in_array($n, WIKI_AI_WRITE_TOOLS, true)],
+                    'wiki_tools' => array_map(fn($n) => ['name' => $n, 'write' => in_array($n, WIKI_AI_WRITE_TOOLS, true),
+                                                         'commenter' => in_array($n, wiki_ai_role_tools('commenter'), true)],
                                               wiki_ai_tool_names())]);
                 break;
 
             case 'admin_save_ai_user':
                 $ai_name      = trim($_POST['name'] ?? '');
-                $ai_role      = in_array($_POST['role'] ?? '', ['editor', 'reader']) ? $_POST['role'] : 'editor';
+                $ai_role      = in_array($_POST['role'] ?? '', ['editor', 'commenter', 'reader'], true) ? $_POST['role'] : 'editor';
                 $ai_uid       = isset($_POST['uid']) && $_POST['uid'] !== '' ? (int)$_POST['uid'] : null;
                 $ai_cfg_in    = json_decode($_POST['ai_config'] ?? '{}', true) ?? [];
                 $ai_spaces_raw = json_decode($_POST['spaces'] ?? 'null', true);
@@ -6810,7 +6836,7 @@ if (isset($_REQUEST['action'])) {
 
             case 'admin_save_api_account':
                 $sys_name = trim($_POST['name'] ?? '');
-                $sys_role = in_array($_POST['role'] ?? '', ['editor', 'reader']) ? $_POST['role'] : 'editor';
+                $sys_role = in_array($_POST['role'] ?? '', ['editor', 'commenter', 'reader'], true) ? $_POST['role'] : 'editor';
                 $sys_uid  = isset($_POST['uid']) && $_POST['uid'] !== '' ? (int)$_POST['uid'] : null;
                 $sys_spaces_raw = json_decode($_POST['spaces'] ?? 'null', true);
                 $sys_spaces_in  = is_array($sys_spaces_raw) ? array_values(array_filter(array_map('strval', $sys_spaces_raw))) : null;

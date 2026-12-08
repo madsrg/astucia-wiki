@@ -32,7 +32,7 @@
 require_once __DIR__ . '/settings.php';
 
 const WIKI_PROV_OPS       = ['equals', 'email_domain'];
-const WIKI_PROV_ROLES     = ['reader', 'editor'];
+const WIKI_PROV_ROLES     = ['reader', 'commenter', 'editor'];
 const WIKI_PROV_MAX_RULES = 50;
 
 /** The stored configuration, normalised for reading. */
@@ -62,7 +62,7 @@ function wiki_prov_normalize(array $in, array $spaces): array {
         if (!preg_match('~^[A-Za-z0-9_.:/#-]{1,200}$~', $claim)) throw new Exception("Rule {$no}: the claim name is not valid.");
         if ($value === '' || strlen($value) > 500) throw new Exception("Rule {$no}: give a value to match.");
         if (!in_array($op, WIKI_PROV_OPS, true)) throw new Exception("Rule {$no}: unknown comparison.");
-        if (!in_array($role, WIKI_PROV_ROLES, true)) throw new Exception("Rule {$no}: a rule can grant Reader or Editor, never Admin.");
+        if (!in_array($role, WIKI_PROV_ROLES, true)) throw new Exception("Rule {$no}: a rule can grant Reader, Commenter or Editor, never Admin.");
         if ($op === 'email_domain') {
             $value = strtolower(ltrim($value, '@'));
             if (!preg_match('~^[a-z0-9-]+(\.[a-z0-9-]+)+$~', $value)) throw new Exception("Rule {$no}: \"{$value}\" is not a domain.");

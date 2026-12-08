@@ -58,6 +58,22 @@ function wiki_user_otp_email(array $u): string {
     return $auth === 'otp' ? trim((string)($u['email'] ?? '')) : '';
 }
 
+// --- Roles -------------------------------------------------------------------------
+// A person is an admin, an editor, a commenter or a reader. A commenter reads like a reader
+// and may also take part in conversations — post in chats and Page Chat, delete their own
+// messages, open a page's thread — but never creates or changes content, and never starts
+// an AI user: a mention of one is ignored (post_chat_message says so, and the browser shows
+// a toast), because an AI acting on a commenter's request would write what the commenter
+// cannot. AI users and API accounts may be commenters too (not admins): their writing tools
+// shrink to wiki_post_chat (service_auth.php), and an AI commenter's reply hands nothing on.
+
+const WIKI_PERSON_ROLES = ['admin', 'editor', 'commenter', 'reader'];
+
+/** Whether a role may create and change content. False for a commenter, as for a reader. */
+function wiki_role_can_edit(string $role): bool {
+    return $role === 'admin' || $role === 'editor';
+}
+
 /**
  * The ONE way this account signs in under the site's mode, or '' when it cannot sign in.
  * An account is only as strong as the weakest way into it, so even an account holding both

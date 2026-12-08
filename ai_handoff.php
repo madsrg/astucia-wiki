@@ -85,6 +85,11 @@ function wiki_ai_handoff_prepare(string $chat_file, int $reply_id, array $from_a
             }
         }
         if ($reply === null || !empty($reply['pending']) || !empty($reply['is_debug'])) return null;
+        // A commenter starts no AI user (accounts.php) — not by wiki_ask_ai_user, and not by
+        // naming one in its reply either. Its role as stored, not as the caller passed it.
+        foreach ($users as $u) {
+            if ((int)($u['uid'] ?? 0) === $from_uid && ($u['role'] ?? '') === 'commenter') return null;
+        }
         $text = (string)($reply['text'] ?? '');
         if (trim($text) === '' || strpos(ltrim($text), '⚠️') === 0) return null;
         $hop = (int)($reply['handoff']['hop'] ?? 0);

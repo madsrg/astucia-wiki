@@ -30,7 +30,8 @@ function wiki_api_agent_instructions(string $base_url, ?array $account = null): 
         $kind   = ($account['kind'] ?? '') === 'ai' ? 'AI user' : 'API account';
         $role   = (string)($account['role'] ?? 'editor');
         $rights = $role === 'reader' ? 'reader — may read, not write'
-                : ($role === 'admin' ? 'admin — may read and write' : 'editor — may read and write');
+                : ($role === 'commenter' ? 'commenter — may read and post chat messages (post_chat_message, or wiki_post_chat on MCP); may not change content or start an AI user — an AI mention in a message is ignored'
+                : ($role === 'admin' ? 'admin — may read and write' : 'editor — may read and write'));
         $spaces = $account['spaces'] ?? null;
         $who = "## This account\n\n"
              . "Name   : " . ($account['name'] ?? '') . " ({$kind})\n"

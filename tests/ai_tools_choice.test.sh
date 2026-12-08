@@ -99,8 +99,8 @@ ALL=$(cd "$WIKI_APP" && php -r 'require_once "config.php"; require_once "wiki_ai
 
 section 'Storing the choice'
 R=$(get_as "$ADMIN" 'api.php?action=admin_get_ai_users')
-assert_contains 'the list carries the tool catalogue'    '{"name":"wiki_write_page","write":true}' "$R"
-assert_contains '  with reading tools marked as such'    '{"name":"wiki_read_page","write":false}' "$R"
+assert_contains 'the list carries the tool catalogue'    '{"name":"wiki_write_page","write":true,"commenter":false}' "$R"
+assert_contains '  with reading tools marked as such'    '{"name":"wiki_read_page","write":false,"commenter":true}' "$R"
 assert_eq 'an AI user with no choice has no key (control)' '"ABSENT"' "$(stored -12)"
 save -12 Full editor "{\"connection_id\":\"c1\",\"model\":\"caller\",\"tools\":$ALL}" > /dev/null
 assert_eq 'every tool ticked is stored as no key'        '"ABSENT"' "$(stored -12)"

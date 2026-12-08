@@ -150,7 +150,24 @@ export const showStickyToast = ({ title, body = '', type = 'info', linkText = ''
  * Lives here rather than in file_tree because files_folder needs it too, and file_tree
  * already imports files_folder.
  */
-export const canUpload = () => window.WIKI_ROLE !== 'reader' && !state.spaceReadOnly;
+export const canUpload = () => canEditContent() && !state.spaceReadOnly;
+
+/**
+ * Whether this person may create and change content — pages, lists, files, tags. False for
+ * a reader and for a commenter, who may only post in chats (accounts.php). The body class
+ * agrees: a commenter's body carries `role-reader` too, so CSS hides what it hides for one.
+ */
+export const canEditContent = () => window.WIKI_ROLE !== 'reader' && window.WIKI_ROLE !== 'commenter';
+export const isCommenter = () => window.WIKI_ROLE === 'commenter';
+
+/**
+ * Chat slash commands a person may use. A reader posts nothing, so only `editorOnly` ones
+ * are kept from them; a commenter may post but not start AI users or change the thread, so
+ * they keep only the commands that stay within their own message.
+ */
+const COMMENTER_COMMANDS = new Set(['newTopic', 'me', 'aiUsers', 'jobs']);
+export const chatCommandAllowed = (c) => isCommenter() ? COMMENTER_COMMANDS.has(c.name)
+    : (!c.editorOnly || window.WIKI_ROLE !== 'reader');
 
 /** A byte count for people: 1.2 MB, 340 KB. */
 export const fmtBytes = (n) => n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB`

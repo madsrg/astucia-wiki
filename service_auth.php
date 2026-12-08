@@ -89,6 +89,19 @@ function wiki_ai_rest_refused_text(): string {
 }
 
 /**
+ * The writing tools a role may use. A commenter — person, AI user or API account — may talk
+ * and nothing else: post in a chat, never change content and never start an AI user (so not
+ * wiki_ask_ai_user). See accounts.php for the role itself.
+ */
+const WIKI_AI_COMMENTER_WRITE_TOOLS = ['wiki_post_chat'];
+
+function wiki_role_write_tools(string $role): array {
+    if ($role === 'reader')    return [];
+    if ($role === 'commenter') return WIKI_AI_COMMENTER_WRITE_TOOLS;
+    return WIKI_AI_WRITE_TOOLS;
+}
+
+/**
  * The role a token acts with on REST. An AI user whose tool choice has no writing tool is a
  * reader there: REST has no per-tool switch, and an administrator who made an AI read-only on
  * the tool path meant read-only — the role is still the ceiling either way.
@@ -97,7 +110,9 @@ function wiki_ai_rest_role(array $u): string {
     $role = (string)($u['role'] ?? 'editor');
     if (empty($u['is_ai'])) return $role;
     $tools = $u['ai_config']['tools'] ?? null;
-    if (is_array($tools) && !array_intersect($tools, WIKI_AI_WRITE_TOOLS)) return 'reader';
+    // No writing tool its role allows is ticked: read-only. A commenter without wiki_post_chat
+    // is a reader here, as an editor with no writing tool always was.
+    if (is_array($tools) && !array_intersect($tools, wiki_role_write_tools($role))) return 'reader';
     return $role;
 }
 

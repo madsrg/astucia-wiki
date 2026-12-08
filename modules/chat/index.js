@@ -5,7 +5,7 @@ import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { watch, rtTopic } from '../realtime/index.js';
 import { paintAvatar, repaintAvatars } from '../core/avatars.js';
-import { showToast, confirmModal, highlightMentions, externalizeLinks, continuesChatRun } from '../core/utils.js';
+import { showToast, confirmModal, highlightMentions, externalizeLinks, continuesChatRun, chatCommandAllowed, isCommenter } from '../core/utils.js';
 import { getUsers, getAiMentionables, getPeopleMentionables } from '../core/users.js';
 import { getMcpServers } from '../core/mcp_servers.js';
 import { skillTypeahead } from '../core/skills.js';
@@ -31,10 +31,9 @@ const CHAT_COMMANDS = [
     { name: 'aiTokenUsage', description: t('chat.cmd.ai-token-usage'), editorOnly: true },
     { name: 'debug',     description: t('chat.cmd.debug'), editorOnly: true },
 ];
-// Readers can't queue jobs (the API rejects them too — this only keeps the
-// command out of an autocomplete where it would never work).
-const availableCommands = () =>
-    CHAT_COMMANDS.filter(c => !c.editorOnly || window.WIKI_ROLE !== 'reader');
+// Readers can't queue jobs and commenters can't start AI users (the API refuses them too —
+// this only keeps commands out of an autocomplete where they would never work).
+const availableCommands = () => CHAT_COMMANDS.filter(chatCommandAllowed);
 const POLL_MS = 5000;
 // While the push channel is live the timer stays, slowed to a safety net: an SSE stream can
 // die silently through a proxy, and a poller that stopped entirely would never notice.
@@ -1007,8 +1006,9 @@ export const init = () => {
 
         // Detect AI user mention so we can show a waiting modal
         const users       = await getUsers();
-        const aiUsers = users.filter(u => u.is_ai);
-        const mentions = (text.match(/[#@]([\w.-]*\w)/g) || []).map(m => m.slice(1).toLowerCase());
+        // A commenter cannot start an AI user: nothing is focused or awaited, the message
+        // posts as written, and the server's `ai_ignored` brings the toast that says why.
+        const aiUsers = isCommenter() ? [] : users.filter(u => u.is_ai);
         // A switched-off AI still counts as *mentioned* — otherwise the thread's focused AI
         // would be put in front of a message addressed to somebody else — but it is never
         // focused or awaited. The server posts the message and answers with a notice.
@@ -1022,7 +1022,7 @@ export const init = () => {
         // The focus chip is drawn from persisted state; if it names an AI we can no
         // longer resolve (renamed/removed, or the user list failed to load), don't
         // silently post a plain message with no routing — tell the user instead.
-        const focusName   = getFocusAi(_chatPath);
+        const focusName   = isCommenter() ? null : getFocusAi(_chatPath);
         const focus = mentionedAny?.disabled ? { text, mentionedAi: null }
             : applyFocus(text, { chatPath: _chatPath, aiUsers: aiUsers.filter(u => !u.disabled), mentionedAi: explicitAi });
         if (focusName && !mentionedAny && !text.startsWith('/') && !focus.mentionedAi) {
@@ -1061,6 +1061,7 @@ export const init = () => {
             textarea.value = '';
             autoResize(textarea);
             renderChatView(_applyFullDataToWindow(res.data), _hasMore, true);
+            if (res.ai_ignored) showToast(t('chat.ai-ignored-commenter', { name: res.ai_ignored }), 'info');
             // async_ai: server used fastcgi_finish_request — AI runs in background, keep
             // modal open until polling resolves the pending message.
             // No async_ai: AI already ran synchronously — close modal now.

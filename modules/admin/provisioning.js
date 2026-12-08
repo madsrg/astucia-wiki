@@ -58,7 +58,7 @@ const ruleRow = (rule, i) => {
     value.addEventListener('input', () => { rule.value = value.value; });
 
     const role = el('select', 'form-control admin-prov-role');
-    ['reader', 'editor'].forEach(r => {
+    ['reader', 'commenter', 'editor'].forEach(r => {
         const o = el('option', '', t(`admin.prov.role-${r}`)); o.value = r; o.selected = rule.role === r; role.appendChild(o);
     });
     role.addEventListener('change', () => { rule.role = role.value; });

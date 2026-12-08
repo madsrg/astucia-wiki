@@ -31,7 +31,7 @@
 import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { icons } from '../core/icons.js';
-import { showToast } from '../core/utils.js';
+import { showToast, canEditContent } from '../core/utils.js';
 import { t } from '../i18n/index.js';
 
 let readonlySpaces = null;      // Promise<Set>, asked once per page load
@@ -39,7 +39,7 @@ const frozen = () => readonlySpaces ??= api.call('list_spaces')
     .then(r => new Set(r.readonly || [])).catch(() => new Set());
 
 const mayEdit = async (space) => {
-    if (window.WIKI_ROLE === 'reader') return false;
+    if (!canEditContent()) return false;
     const mine = window.WIKI_USER_SPACES;
     if (Array.isArray(mine) && !mine.includes(space)) return false;
     return !(await frozen()).has(space);

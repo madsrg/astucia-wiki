@@ -625,11 +625,10 @@ function wiki_ai_tool_names(): array {
     return $names ??= array_column(wiki_tool_definitions(true, true), 'name');
 }
 
-/** The wiki tools a role can use at all: a reader never writes. */
+/** The wiki tools a role can use at all: a reader never writes, a commenter only posts in chats. */
 function wiki_ai_role_tools(string $role): array {
-    return $role === 'reader'
-        ? array_values(array_diff(wiki_ai_tool_names(), WIKI_AI_WRITE_TOOLS))
-        : wiki_ai_tool_names();
+    return array_values(array_diff(wiki_ai_tool_names(),
+        array_diff(WIKI_AI_WRITE_TOOLS, wiki_role_write_tools($role))));
 }
 
 /**
@@ -656,9 +655,9 @@ function wiki_ai_tool_allowed(?array $actor, string $tool): bool {
  *  model is not told about the others. */
 function wiki_ai_offered_tools(array $defs, ?array $actor): array {
     if (empty($actor['is_ai'])) return $defs;
-    $reader = ($actor['role'] ?? 'editor') === 'reader';
+    $allowed = wiki_ai_role_tools((string)($actor['role'] ?? 'editor'));
     return array_values(array_filter($defs, fn($t) => wiki_ai_tool_allowed($actor, $t['name'])
-        && !($reader && in_array($t['name'], WIKI_AI_WRITE_TOOLS, true))));
+        && (!in_array($t['name'], WIKI_AI_WRITE_TOOLS, true) || in_array($t['name'], $allowed, true))));
 }
 
 // Longer than a person's 2000-character chat limit: a review of a page is the point of
@@ -813,6 +812,16 @@ function execute_ai_tool($tool_name, $tool_input, $ai_user, $indexer, $space_dir
                 }
             }
         }
+    }
+    // A commenter may post in a chat and write nothing else (service_auth.php). Readers are
+    // refused inside each tool, with wording of their own; the commenter's line is here, once,
+    // where chat, MCP and the cron runner converge — so a writing tool added later is refused
+    // to a commenter without anyone remembering the role.
+    if (($ai_user['role'] ?? '') === 'commenter' && in_array($tool_name, WIKI_AI_WRITE_TOOLS, true)
+        && !in_array($tool_name, WIKI_AI_COMMENTER_WRITE_TOOLS, true)) {
+        $denied = 'Error: this account has the commenter role: it may read and post in chats, but cannot use ' . $tool_name . '.';
+        _wiki_ai_audit($tool_name, $tool_input, $ai_user, $indexer, $space_dir, $denied, true);
+        return $denied;
     }
     // Skills are written by administrators, never by an AI — whatever its role, and on
     // every route at once, since this is where chat, MCP and the cron runner converge.

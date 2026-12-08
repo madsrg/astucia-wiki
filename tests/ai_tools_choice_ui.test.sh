@@ -111,7 +111,13 @@ const run = async () => {
   out += ' readerbulk=' + (box('wiki_write_page').checked ? 'on' : 'off') + '/' + (box('wiki_write_json').checked ? 'on' : 'off');
   out += ' readingenabled=' + !box('wiki_read_page').disabled;
   out += ' note=' + !$('.ai-f-tools-reader-note').hidden;
+  // Commenter: every writing tool but posting in a chat, and its own note.
+  role.value = 'commenter'; role.dispatchEvent(new Event('change'));  await sleep(200);
+  out += ' cdisabled=' + document.querySelectorAll('.ai-f-tool-write:disabled').length;
+  out += ' cpost=' + (box('wiki_post_chat').disabled ? 'off' : 'on') + ' cask=' + (box('wiki_ask_ai_user').disabled ? 'off' : 'on');
+  out += ' cnotes=' + !$('.ai-f-tools-commenter-note').hidden + '/' + !$('.ai-f-tools-reader-note').hidden;
   role.value = 'editor'; role.dispatchEvent(new Event('change'));  await sleep(200);
+  out += ' cnoteafter=' + $('.ai-f-tools-commenter-note').hidden;
   out += ' editoragain=' + document.querySelectorAll('.ai-f-tool-write:disabled').length + '/' + $('.ai-f-tools-reader-note').hidden;
   // Clone copies the choice.
   $('#ai-f-clone-btn').click();                             await sleep(500);
@@ -180,6 +186,12 @@ assert_contains "  its writing group's buttons are disabled, Reading's are not" 
 assert_contains "  and do nothing"                       'readerbulk=off/on'    "$PROBE"
 assert_contains "  and is told why"                      'note=true'            "$PROBE"
 assert_contains "  Editor again opens them"              'editoragain=0/true'   "$PROBE"
+
+section 'A commenter'
+assert_contains "may tick only posting in a chat"        'cdisabled=13 '        "$PROBE"
+assert_contains "  wiki_post_chat open, wiki_ask_ai_user not" 'cpost=on cask=off' "$PROBE"
+assert_contains "  told why, with its own note"          'cnotes=true/false'    "$PROBE"
+assert_contains "  which goes again for an editor"       'cnoteafter=true'      "$PROBE"
 
 section 'Clone'
 assert_contains "the clone's form has the same choice"   'cloneform=off'        "$PROBE"

@@ -284,6 +284,7 @@ body {
 .role-badge-admin  { background: #fefcbf; color: #744210; }
 .role-badge-editor { background: #e6fffa; color: #234e52; }
 .role-badge-reader { background: #ebf4ff; color: #2a4365; }
+.role-badge-commenter { background: #faf5ff; color: #553c9a; }
 .sidebar-footer-icons { display: flex; align-items: center; gap: 0.5rem; }
 /* These sit on the dark sidebar, so the colours are the sidebar's, not the page's.
    --accent-gray (#718096) is a mid grey meant for light surfaces and lands at 2.9:1
@@ -1884,7 +1885,6 @@ body.mobile #viewer-content .code-copy-btn { opacity: 1; }
 :is(.role-reader, .space-readonly) #view-settings-btn,
 :is(.role-reader, .space-readonly) .view-tab-new,
 :is(.role-reader, .space-readonly) #list-props-btn,
-:is(.role-reader, .space-readonly) .chat-input-area,
 :is(.role-reader, .space-readonly) .chat-focus-chip,
 :is(.role-reader, .space-readonly) .chat-save-btn,
 :is(.role-reader, .space-readonly) #chat-topic-btn,
@@ -1897,6 +1897,11 @@ body.mobile #viewer-content .code-copy-btn { opacity: 1; }
 :is(.role-reader, .space-readonly) .ff-icon-del,
 :is(.role-reader, .space-readonly) .tag-remove,
 :is(.role-reader, .space-readonly) .remove-attachment-btn { display: none !important; }
+/* A commenter's body carries role-reader too (index.php), so everything above is hidden for
+   them as well — except the composer: a commenter may post in chats and Page Chat. */
+:is(.role-reader:not(.role-commenter), .space-readonly) .chat-input-area { display: none !important; }
+/* Pinning changes the thread for everyone, which a commenter may not (api.php refuses it). */
+.role-commenter .chat-pin-btn { display: none !important; }
 
 /* ── Admin lightbox ───────────────────────────────────────────────────────── */
 .admin-lightbox-content { width: 900px; max-width: 95vw; height: min(680px, 88vh); }
@@ -2340,6 +2345,8 @@ button.avatar-circle:hover, button.avatar-circle:focus-visible { border-color: v
 .ai-f-tool-row code { font-size: 0.78rem; white-space: nowrap; }
 .ai-f-tool-desc { color: var(--accent-gray); }
 .ai-f-tool-group.is-disabled .ai-f-tool-row { opacity: 0.5; cursor: not-allowed; }
+/* One tool at a time, for a commenter: every writing tool but posting in a chat. */
+.ai-f-tool-row:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
 .ai-f-tools-reader-note { margin: 0 0 0.25rem; }
 .admin-ai-form-section-header { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent-gray); border-bottom: 1px solid var(--border-color); padding-bottom: 0.35rem; margin-top: 0.25rem; }
 .admin-ai-form-row { display: flex; gap: 1rem; }

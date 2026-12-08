@@ -5,7 +5,7 @@ import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { watch, rtTopic } from '../realtime/index.js';
 import { paintAvatar, repaintAvatars } from '../core/avatars.js';
-import { showToast, confirmModal, highlightMentions, externalizeLinks, continuesChatRun } from '../core/utils.js';
+import { showToast, confirmModal, highlightMentions, externalizeLinks, continuesChatRun, chatCommandAllowed, isCommenter } from '../core/utils.js';
 import { getUsers, getAiMentionables, getPeopleMentionables } from '../core/users.js';
 import { getMcpServers } from '../core/mcp_servers.js';
 import { skillTypeahead } from '../core/skills.js';
@@ -456,8 +456,8 @@ const doSendNow = async () => {
     }
 
     const users = await getUsers();
-    const aiUsers = users.filter(u => u.is_ai);
-    const mentions = (text.match(/[#@]([\w.-]*\w)/g) || []).map(m => m.slice(1).toLowerCase());
+    // A commenter starts no AI user (see modules/chat): the server's `ai_ignored` says why.
+    const aiUsers = isCommenter() ? [] : users.filter(u => u.is_ai);
     // A switched-off AI still counts as *mentioned* — otherwise the thread's focused AI
     // would be put in front of a message addressed to somebody else — but it is never
     // focused or awaited. The server posts the message and answers with a notice.
@@ -471,7 +471,7 @@ const doSendNow = async () => {
     // The focus chip is drawn from persisted state; if it names an AI we can no
     // longer resolve (renamed/removed, or the user list failed to load), don't
     // silently post a plain message with no routing — tell the user instead.
-    const focusName = getFocusAi(_pcPath);
+    const focusName = isCommenter() ? null : getFocusAi(_pcPath);
     const focus = mentionedAny?.disabled ? { text, mentionedAi: null }
         : applyFocus(text, { chatPath: _pcPath, aiUsers: aiUsers.filter(u => !u.disabled), mentionedAi: explicitAi });
     if (focusName && !mentionedAny && !text.startsWith('/') && !focus.mentionedAi) {
@@ -508,6 +508,7 @@ const doSendNow = async () => {
         autoResize(textarea);
         _pcData = res.data;
         renderMessages(_pcData.messages || [], true);
+        if (res.ai_ignored) showToast(t('chat.ai-ignored-commenter', { name: res.ai_ignored }), 'info');
         if (res.queued_job) {
             // Queued rather than answered inline: the runner fills the placeholder in
             // later, so there is nothing to wait on here. Same acknowledgement /aiJob
@@ -713,10 +714,10 @@ const setupInput = () => {
             });
         } else {
             mentionPop.classList.add('chat-mention-popup-cmd');
-            // editorOnly commands hit edit-guarded API actions, so keep them out of a
-            // reader's autocomplete where they could only ever fail.
+            // editorOnly commands hit edit-guarded API actions, and a commenter starts no
+            // AI user, so keep those out of an autocomplete where they could only ever fail.
             const matches = CHAT_COMMANDS.filter(c => c.name.toLowerCase().startsWith(query)
-                && (!c.editorOnly || window.WIKI_ROLE !== 'reader'));
+                && chatCommandAllowed(c));
             if (!matches.length) { closePop(); return; }
             matches.forEach(c => {
                 const item = document.createElement('div');

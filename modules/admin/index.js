@@ -28,8 +28,8 @@ let aiUsers      = [];
 let apiAccounts  = [];
 let allSpaces    = []; // loaded once when admin lightbox opens
 let isDirty     = false;
-const ROLES     = ['admin', 'editor', 'reader'];
-const AI_ROLES  = ['editor', 'reader'];
+const ROLES     = ['admin', 'editor', 'commenter', 'reader'];
+const AI_ROLES  = ['editor', 'commenter', 'reader'];
 const ME_SUB    = () => window.WIKI_USER_SUB || '';
 
 const escHtml = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -2235,7 +2235,7 @@ const aiToolsFieldHtml = (cfg) => {
     if (!aiWikiTools.length) return '';
     const ticked = Array.isArray(cfg.tools) ? new Set(cfg.tools) : null;
     const row = (tool) => `<label class="ai-f-tool-row">
-            <input type="checkbox" class="ai-f-tool-cb${tool.write ? ' ai-f-tool-write' : ''}" value="${escHtml(tool.name)}"${!ticked || ticked.has(tool.name) ? ' checked' : ''}>
+            <input type="checkbox" class="ai-f-tool-cb${tool.write ? ' ai-f-tool-write' : ''}${tool.commenter ? ' ai-f-tool-commenter' : ''}" value="${escHtml(tool.name)}"${!ticked || ticked.has(tool.name) ? ' checked' : ''}>
             <code>${escHtml(tool.name)}</code>
             <span class="ai-f-tool-desc">${escHtml(t('admin.ai.tool.' + tool.name))}</span>
         </label>`;
@@ -2245,7 +2245,8 @@ const aiToolsFieldHtml = (cfg) => {
                 <button type="button" class="ai-f-tools-bulk" data-on="1">${escHtml(t('admin.ai.tools-all'))}</button>
                 <button type="button" class="ai-f-tools-bulk" data-on="0">${escHtml(t('admin.ai.tools-none'))}</button>
             </div>
-            ${write ? `<p class="form-hint ai-f-tools-reader-note" hidden>${escHtml(t('admin.ai.tools-reader-note'))}</p>` : ''}
+            ${write ? `<p class="form-hint ai-f-tools-reader-note" hidden>${escHtml(t('admin.ai.tools-reader-note'))}</p>
+                       <p class="form-hint ai-f-tools-commenter-note" hidden>${escHtml(t('admin.ai.tools-commenter-note'))}</p>` : ''}
             ${aiWikiTools.filter(x => !!x.write === write).map(row).join('')}
         </div>`;
     return `<div class="form-group" id="ai-f-tools">
@@ -2255,14 +2256,23 @@ const aiToolsFieldHtml = (cfg) => {
         </div>`;
 };
 
-/** Disable the writing group while the role is Reader. Called on load and on role change. */
+/**
+ * Disable the writing tools the role cannot use: all of them for a Reader, all but posting
+ * in a chat for a Commenter (the server's list, `commenter` on each tool). Called on load
+ * and on role change.
+ */
 const syncAiToolsRole = () => {
-    const reader = document.getElementById('ai-f-role')?.value === 'reader';
-    document.querySelectorAll('.ai-f-tool-write').forEach(cb => { cb.disabled = reader; });
-    document.querySelectorAll('.ai-f-tool-group[data-write="1"] .ai-f-tools-bulk').forEach(b => { b.disabled = reader; });
+    const role = document.getElementById('ai-f-role')?.value;
+    const reader = role === 'reader', commenter = role === 'commenter';
+    document.querySelectorAll('.ai-f-tool-write').forEach(cb => {
+        cb.disabled = reader || (commenter && !cb.classList.contains('ai-f-tool-commenter'));
+    });
+    document.querySelectorAll('.ai-f-tool-group[data-write="1"] .ai-f-tools-bulk').forEach(b => { b.disabled = reader || commenter; });
     document.querySelector('.ai-f-tool-group[data-write="1"]')?.classList.toggle('is-disabled', reader);
     const note = document.querySelector('.ai-f-tools-reader-note');
     if (note) note.hidden = !reader;
+    const cnote = document.querySelector('.ai-f-tools-commenter-note');
+    if (cnote) cnote.hidden = !commenter;
 };
 
 const saveAiUser = async (uid) => {

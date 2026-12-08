@@ -8,7 +8,7 @@
 // exists, and the way back in for an admin who has lost theirs.
 //
 //   php tools/set_password.php <email>
-//   php tools/set_password.php <email> --create "Full Name" [--role admin|editor|reader]
+//   php tools/set_password.php <email> --create "Full Name" [--role admin|editor|commenter|reader]
 //
 // In Docker:
 //   docker exec -u www-data astucia-wiki php tools/set_password.php you@example.com --create "Your Name"
@@ -40,12 +40,12 @@ for ($i = 0; $i < count($args); $i++) {
 $fail = function (string $msg) { fwrite(STDERR, $msg . "\n"); exit(1); };
 
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    $fail("usage: php tools/set_password.php <email> [--create \"Full Name\"] [--role admin|editor|reader]");
+    $fail("usage: php tools/set_password.php <email> [--create \"Full Name\"] [--role admin|editor|commenter|reader]");
 }
 if (wiki_auth_mode() !== 'password') {
     $fail("This wiki's AUTHENTICATION is '" . wiki_auth_mode() . "', not 'password'. Set it in config.php first.");
 }
-if (!in_array($role, ['admin', 'editor', 'reader'], true)) $fail("--role must be admin, editor or reader.");
+if (!in_array($role, WIKI_PERSON_ROLES, true)) $fail("--role must be admin, editor, commenter or reader.");
 
 $user = wiki_find_user_by_otp_email(wiki_users_list(), $email);
 if (!$user) {

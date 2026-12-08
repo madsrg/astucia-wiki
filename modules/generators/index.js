@@ -24,7 +24,7 @@
 import { api } from '../core/api.js';
 import { state } from '../core/state.js';
 import { icons } from '../core/icons.js';
-import { showToast, confirmModal } from '../core/utils.js';
+import { showToast, confirmModal, canEditContent } from '../core/utils.js';
 import { t } from '../i18n/index.js';
 import { scopeStyles } from '../core/scoped_css.js';
 import { initEditButtons } from './edit_item.js';
@@ -33,7 +33,7 @@ import { openTemplateHelp, templateFields } from './help.js';
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const canEdit = () => window.WIKI_ROLE !== 'reader' && !state.spaceReadOnly;
+const canEdit = () => canEditContent() && !state.spaceReadOnly;
 
 let banner = null;
 let badge = null;
@@ -494,7 +494,7 @@ export const init = () => {
 
     // New → Generated pages…, after JSON Data. Not for readers, who have no New menu anyway.
     const dropdown = document.getElementById('new-item-dropdown');
-    if (dropdown && window.WIKI_ROLE !== 'reader' && !document.getElementById('dropdown-new-generator')) {
+    if (dropdown && canEditContent() && !document.getElementById('dropdown-new-generator')) {
         const a = document.createElement('a');
         a.href = '#';
         a.id = 'dropdown-new-generator';
