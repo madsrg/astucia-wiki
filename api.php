@@ -1279,264 +1279,38 @@ if (isset($_REQUEST['action'])) {
                 break;
 
             case 'api_schema':
+                // api_docs.php holds this and the agent instructions, kept in step with the
+                // actions by tests/api_agent_instructions.test.sh.
+                require_once __DIR__ . '/api_docs.php';
                 $scheme   = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-                $base_url = $scheme . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?');
-                echo json_encode([
-                    'success' => true,
-                    'version' => '1.0',
-                    'base_url' => $base_url,
-                    'auth' => [
-                        'header' => 'Authorization: Bearer <token>',
-                        'tokens' => [
-                            'system_user' => 'wk_sys_<48hex> — headless integration account',
-                            'ai_user'     => 'wk_ai_<48hex>  — AI bot account',
-                        ],
-                        'note' => 'Tokens are generated in the admin panel. Role (admin/editor/reader) controls write access.',
-                    ],
-                    'space' => [
-                        'param' => 'space',
-                        'note'  => 'Add ?space=SpaceName (or POST field space=) to target a specific space. Omit for the default space.',
-                    ],
-                    'conventions' => [
-                        'response_envelope' => '{"success":true, ...} or {"success":false,"message":"reason"}',
-                        'paths'             => 'Always relative to the space root, e.g. "Folder/Page.md"',
-                        'extensions'        => '.md = Markdown page, .chat = chat thread, .list = structured list, .drawio = diagram',
-                    ],
-                    'actions' => [
-                        [
-                            'action'      => 'ping',
-                            'method'      => 'GET',
-                            'description' => 'Health check / session keepalive.',
-                            'params'      => [],
-                            'response'    => ['success' => true],
-                        ],
-                        [
-                            'action'      => 'list',
-                            'method'      => 'GET',
-                            'description' => 'List all files and folders in the space as a recursive tree.',
-                            'params'      => [],
-                            'response'    => ['success' => true, 'data' => [['name' => 'string', 'path' => 'string', 'type' => 'file|folder', 'id' => 'int|null', 'children' => '...']]],
-                        ],
-                        [
-                            'action'      => 'get',
-                            'method'      => 'GET',
-                            'description' => 'Read the raw content of any file.',
-                            'params'      => [['name' => 'file', 'in' => 'query', 'required' => true, 'description' => 'Relative path, e.g. Notes/Meeting.md']],
-                            'response'    => ['success' => true, 'data' => 'string (file content)'],
-                        ],
-                        [
-                            'action'      => 'save',
-                            'method'      => 'POST',
-                            'description' => 'Overwrite an existing file with new content.',
-                            'params'      => [
-                                ['name' => 'file',  'in' => 'query', 'required' => true,  'description' => 'Relative path of the file to update'],
-                                ['name' => '(body)', 'in' => 'body',  'required' => true,  'description' => 'Raw file content as the POST body (not form-encoded)'],
-                            ],
-                            'response' => ['success' => true, 'message' => 'File saved successfully.'],
-                        ],
-                        [
-                            'action'      => 'create_file',
-                            'method'      => 'POST',
-                            'description' => 'Create a new Markdown page, optionally from a template.',
-                            'params'      => [
-                                ['name' => 'path',     'in' => 'post', 'required' => true,  'description' => 'Relative path including filename, e.g. Reports/Weekly.md'],
-                                ['name' => 'template', 'in' => 'post', 'required' => false, 'description' => 'Template name (without .md) from the space templates/ folder'],
-                            ],
-                            'response' => ['success' => true, 'message' => 'File created.'],
-                        ],
-                        [
-                            'action'      => 'create_folder',
-                            'method'      => 'POST',
-                            'description' => 'Create a new folder.',
-                            'params'      => [
-                                ['name' => 'path', 'in' => 'post', 'required' => true, 'description' => 'Relative folder path to create'],
-                            ],
-                            'response' => ['success' => true, 'message' => 'Folder created.'],
-                        ],
-                        [
-                            'action'      => 'search',
-                            'method'      => 'GET',
-                            'description' => 'Full-text search across all Markdown pages in the space.',
-                            'params'      => [['name' => 'query', 'in' => 'query', 'required' => true, 'description' => 'Search string']],
-                            'response'    => ['success' => true, 'data' => [['path' => 'string', 'title' => 'string', 'preview' => 'string', 'score' => 'int']]],
-                        ],
-                        [
-                            'action'      => 'get_pages_by_tag',
-                            'method'      => 'GET',
-                            'description' => 'Find all pages with a specific tag.',
-                            'params'      => [['name' => 'tag', 'in' => 'query', 'required' => true, 'description' => 'Exact tag name']],
-                            'response'    => ['success' => true, 'data' => [['id' => 'int', 'path' => 'string']]],
-                        ],
-                        [
-                            'action'      => 'update_tags',
-                            'method'      => 'POST',
-                            'description' => 'Replace the tag list on a page.',
-                            'params'      => [
-                                ['name' => 'file', 'in' => 'post', 'required' => true, 'description' => 'Relative path of the page'],
-                                ['name' => 'tags', 'in' => 'post', 'required' => true, 'description' => 'Comma-separated tag string, e.g. "report,weekly,q1"'],
-                            ],
-                            'response' => ['success' => true],
-                        ],
-                        [
-                            'action'      => 'get_path_from_id',
-                            'method'      => 'GET',
-                            'description' => 'Resolve a stable numeric page ID to its current file path.',
-                            'params'      => [['name' => 'id', 'in' => 'query', 'required' => true, 'description' => 'Numeric page ID']],
-                            'response'    => ['success' => true, 'path' => 'string'],
-                        ],
-                        [
-                            'action'      => 'chat_messages',
-                            'method'      => 'GET',
-                            'description' => 'Read messages from a chat file. Supports pagination.',
-                            'params'      => [
-                                ['name' => 'file',      'in' => 'query', 'required' => true,  'description' => 'Relative path to the .chat file'],
-                                ['name' => 'before_id', 'in' => 'query', 'required' => false, 'description' => 'Return messages older than this ID (for pagination)'],
-                                ['name' => 'since_id',  'in' => 'query', 'required' => false, 'description' => 'Return only messages newer than this ID (for polling)'],
-                                ['name' => 'limit',     'in' => 'query', 'required' => false, 'description' => 'Max messages to return (default 50, max 200)'],
-                            ],
-                            'response' => ['success' => true, 'messages' => [['id' => 'int', 'name' => 'string', 'text' => 'string', 'timestamp' => 'ISO8601']], 'total' => 'int', 'has_more' => 'bool'],
-                        ],
-                        [
-                            'action'      => 'post_chat_message',
-                            'method'      => 'POST',
-                            'description' => 'Post a message to a chat thread. Mention an AI user with @Name to trigger a response.',
-                            'params'      => [
-                                ['name' => 'file', 'in' => 'post', 'required' => true, 'description' => 'Relative path to the .chat file'],
-                                ['name' => 'text', 'in' => 'post', 'required' => true, 'description' => 'Message text (Markdown supported; #AiName triggers an AI user, @Name mentions a person)'],
-                            ],
-                            'response' => ['success' => true, 'data' => '(full updated chat data)'],
-                        ],
-                        [
-                            'action'      => 'create_chat',
-                            'method'      => 'POST',
-                            'description' => 'Create a new chat thread.',
-                            'params'      => [
-                                ['name' => 'path',       'in' => 'post', 'required' => true,  'description' => 'Relative path including filename, e.g. Teams/General.chat'],
-                                ['name' => 'topic',      'in' => 'post', 'required' => false, 'description' => 'Optional topic banner text'],
-                                ['name' => 'git_commit', 'in' => 'post', 'required' => false, 'description' => '"1" to enable automatic git snapshots'],
-                            ],
-                            'response' => ['success' => true, 'message' => 'Chat created.'],
-                        ],
-                        [
-                            'action'      => 'list_md_templates',
-                            'method'      => 'GET',
-                            'description' => 'List available Markdown page templates in the space.',
-                            'params'      => [],
-                            'response'    => ['success' => true, 'templates' => ['array of template names (without .md)']],
-                        ],
-                    ],
-                ], JSON_PRETTY_PRINT);
+                echo json_encode(wiki_api_schema($scheme . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?')),
+                                 JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
                 break;
 
             case 'api_agent_instructions':
+                // What an outside agent or script needs to use this wiki with one account's
+                // token — for an AI user's form and an API account's. Given `uid`, an
+                // administrator gets it for that account (name, kind, role, Spaces); the token
+                // itself is never known here (stored hashed), so it is a placeholder.
+                require_once __DIR__ . '/api_docs.php';
                 $scheme   = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
                 $base_url = $scheme . '://' . $_SERVER['HTTP_HOST'] . strtok($_SERVER['REQUEST_URI'], '?');
-                $token    = trim($_GET['token'] ?? 'YOUR_TOKEN_HERE');
-                $instructions =
-"You are an AI agent with access to the Astucia Wiki API. Use it to read and write wiki content.\n" .
-"\n" .
-"## Connection\n" .
-"\n" .
-"API endpoint : {$base_url}\n" .
-"Auth header  : Authorization: Bearer {$token}\n" .
-"\n" .
-"To target a specific space add the parameter:\n" .
-"  GET  : ?space=SpaceName\n" .
-"  POST : space=SpaceName  (in the form-encoded body)\n" .
-"\n" .
-"## Response format\n" .
-"\n" .
-"All responses are JSON: {\"success\":true,...} or {\"success\":false,\"message\":\"reason\"}\n" .
-"File paths are always relative to the space root, e.g. \"Folder/Page.md\"\n" .
-"File types: .md (Markdown page), .chat (chat thread), .list (structured list)\n" .
-"\n" .
-"## Page content\n" .
-"\n" .
-".md pages are Markdown with these wiki extensions:\n" .
-"  ```mermaid fenced block  renders as a diagram (flowchart, sequence, state, ER, gantt).\n" .
-"                           Write one instead of ASCII art or an image link.\n" .
-"                           Inside it ; and # are syntax: write a comma or #59; / #35; in a\n" .
-"                           message or label, and quote labels with brackets: A[\"Save (draft)\"].\n" .
-"  > [!note] Title          a blockquote starting with [!type] renders as a callout box. Types:\n" .
-"                           note, info, abstract, todo, tip, success, question, warning, failure,\n" .
-"                           danger, bug, important, example, quote. Suffix the type with - to\n" .
-"                           start it collapsed, + to make it foldable but open.\n" .
-"  [[Page]] / ![[Page]]     link to, or embed, a page in this space by name. These render,\n" .
-"                           but write new links as [Title](?pageid=ID&space=SPACE): that form\n" .
-"                           also reaches other spaces and survives the target being renamed.\n" .
-"  {include:ID}             embeds the page with that numeric id at this position.\n" .
-"  {toc}                    inserts a table of contents built from the page's headings.\n" .
-"  {filename} {lastUpdated} substituted when the page renders.\n" .
-"Preserve these constructs verbatim when rewriting a page that already uses them.\n" .
-"Internal links use [Page Title](?pageid=ID&space=SPACE), never a file path.\n" .
-"\n" .
-"## Actions\n" .
-"\n" .
-"### List all files\n" .
-"GET {$base_url}?action=list\n" .
-"Returns a recursive tree of all files and folders in the space.\n" .
-"\n" .
-"### Read a file\n" .
-"GET {$base_url}?action=get&file=Folder/Page.md\n" .
-"Returns: {\"success\":true,\"data\":\"<raw file content>\"}\n" .
-"\n" .
-"### Save (overwrite) an existing file\n" .
-"POST {$base_url}?action=save&file=Folder/Page.md\n" .
-"Body: raw file content sent as plain text (not form-encoded)\n" .
-"Returns: {\"success\":true,\"message\":\"File saved successfully.\"}\n" .
-"\n" .
-"### Create a new page\n" .
-"POST {$base_url}?action=create_file\n" .
-"Body (form-encoded): path=Folder/NewPage.md&template=meeting-notes\n" .
-"(template is optional — omit for a blank page; call ?action=list_md_templates for available templates)\n" .
-"Returns: {\"success\":true,\"message\":\"File created.\"}\n" .
-"\n" .
-"### Create a folder\n" .
-"POST {$base_url}?action=create_folder\n" .
-"Body (form-encoded): path=Folder/SubFolder\n" .
-"Returns: {\"success\":true,\"message\":\"Folder created.\"}\n" .
-"\n" .
-"### Search pages\n" .
-"GET {$base_url}?action=search&query=keyword\n" .
-"Returns: {\"success\":true,\"data\":[{\"path\":\"...\",\"title\":\"...\",\"preview\":\"...\"},...] }\n" .
-"\n" .
-"### Get pages by tag\n" .
-"GET {$base_url}?action=get_pages_by_tag&tag=tagname\n" .
-"Returns: {\"success\":true,\"data\":[{\"id\":1,\"path\":\"Folder/Page.md\"},...] }\n" .
-"\n" .
-"### Update page tags\n" .
-"POST {$base_url}?action=update_tags\n" .
-"Body (form-encoded): file=Folder/Page.md&tags=tag1,tag2,tag3\n" .
-"Returns: {\"success\":true}\n" .
-"\n" .
-"### Read a chat thread\n" .
-"GET {$base_url}?action=chat_messages&file=Folder/Thread.chat\n" .
-"Optional: &before_id=N (older pages), &since_id=N (new only), &limit=50\n" .
-"Returns: {\"success\":true,\"messages\":[{\"id\":1,\"name\":\"Alice\",\"text\":\"...\",\"timestamp\":\"ISO8601\"},...],\"total\":N,\"has_more\":false}\n" .
-"\n" .
-"### Post a message to a chat thread\n" .
-"POST {$base_url}?action=post_chat_message\n" .
-"Body (form-encoded): file=Folder/Thread.chat&text=Your message here\n" .
-"Returns: {\"success\":true,\"data\":{...full updated chat...}}\n" .
-"Tip: mention an AI user with #Name in the text to trigger their response (@Name also works).\n" .
-"\n" .
-"### List available page templates\n" .
-"GET {$base_url}?action=list_md_templates\n" .
-"Returns: {\"success\":true,\"templates\":[\"default\",\"meeting-notes\",...]}\n" .
-"\n" .
-"### Full API schema reference\n" .
-"GET {$base_url}?action=api_schema\n" .
-"Returns a complete machine-readable description of all available actions.\n" .
-"\n" .
-"## Guidelines\n" .
-"\n" .
-"- Always check {\"success\":true} before using response data.\n" .
-"- Read a file before overwriting it to avoid data loss.\n" .
-"- Search before creating pages to avoid duplicates.\n" .
-"- File paths are case-sensitive.\n" .
-"- When writing Markdown, preserve the existing heading structure of the page.\n" .
-"- If an action fails, read the \"message\" field in the response for the reason.";
-                echo json_encode(['success' => true, 'instructions' => $instructions]);
+                $aai_account = null;
+                $aai_uid = (int)($_GET['uid'] ?? 0);
+                if ($aai_uid !== 0 && get_current_role() === 'admin') {
+                    $aai_users = json_decode((string)@file_get_contents(WIKI_SYSTEM_DATA . 'users.json'), true)['users'] ?? [];
+                    foreach ($aai_users as $aai_u) {
+                        if ((int)($aai_u['uid'] ?? 0) !== $aai_uid || (empty($aai_u['is_ai']) && empty($aai_u['is_system']))) continue;
+                        $aai_account = ['name' => (string)($aai_u['name'] ?? ''), 'kind' => !empty($aai_u['is_ai']) ? 'ai' : 'api',
+                                        'role' => (string)($aai_u['role'] ?? 'editor'),
+                                        'spaces' => is_array($aai_u['spaces'] ?? null) ? $aai_u['spaces'] : null,
+                                        'shares_prompt' => !empty($aai_u['is_ai']) && !empty($aai_u['ai_config']['mcp_share_prompt']),
+                                        'rest' => !wiki_ai_rest_allowed($aai_u) ? 'no'
+                                                : (wiki_ai_rest_role($aai_u) !== (string)($aai_u['role'] ?? 'editor') ? 'reader' : 'yes')];
+                        break;
+                    }
+                }
+                echo json_encode(['success' => true, 'instructions' => wiki_api_agent_instructions($base_url, $aai_account)]);
                 break;
 
             case 'get_start_page':
@@ -4338,6 +4112,11 @@ if (isset($_REQUEST['action'])) {
                         if (is_file($tpl_file)) {
                             $content = file_get_contents($tpl_file);
                         }
+                    }
+                    // Say which folder is missing rather than "could not create": an agent or
+                    // a script reading the message can then create it and try again.
+                    if (!is_dir(dirname($file_path_sanitized))) {
+                        throw new Exception('The folder "' . trim(dirname(ltrim(str_replace('..', '', $file_path_raw), '/')), '/.') . '" does not exist. Create it first (create_folder).');
                     }
                     if (file_put_contents($file_path_sanitized, $content) !== false) {
                         $actor = get_current_actor();

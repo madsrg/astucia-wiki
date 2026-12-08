@@ -1531,7 +1531,12 @@ const showNewToken = (token, name) => new Promise((resolve) => {
     input.focus();
 });
 
-const showAgentInstructions = async (token) => {
+/**
+ * The API Agent Instructions for one account — an AI user's or an API account's. `uid`
+ * makes them that account's (name, kind, role, Spaces); `token` is substituted only when it
+ * was shown in this session, since the server keeps nothing but its hash.
+ */
+const showAgentInstructions = async (token, uid) => {
     const lightbox  = document.getElementById('agent-instructions-lightbox');
     const textarea  = document.getElementById('agent-instructions-text');
     const copyBtn   = document.getElementById('agent-instructions-copy-btn');
@@ -1543,7 +1548,7 @@ const showAgentInstructions = async (token) => {
 
     // The token is not sent: it would land in access logs, and the server could not fill it
     // in anyway. It answers with a placeholder, replaced here when the token is known.
-    const result = await api.call('api_agent_instructions', {});
+    const result = await api.call('api_agent_instructions', uid ? { uid: String(uid) } : {});
     if (result.success) {
         textarea.value = token ? result.instructions.split('YOUR_TOKEN_HERE').join(token) : result.instructions;
     } else {
@@ -2200,7 +2205,7 @@ const openAiUserForm = async (u) => {
     if (!isNew) {
         document.getElementById('ai-f-regen-btn').addEventListener('click', () => regenerateAiToken(u.uid, u.name));
         document.getElementById('ai-f-agent-instructions-btn').addEventListener('click', () => {
-            showAgentInstructions(revealedTokens.get(u.uid) || '');
+            showAgentInstructions(revealedTokens.get(u.uid) || '', u.uid);
         });
         document.getElementById('ai-f-clone-btn').addEventListener('click', () => cloneAiUser(u));
     }
@@ -2512,6 +2517,7 @@ const openApiAccountForm = (u) => {
                 <div class="admin-ai-token-row">
                     <code id="api-f-token" class="admin-ai-token">${escHtml(u.token_hint || '—')}</code>
                     <button type="button" id="api-f-regen-btn" class="btn btn-sm btn-secondary">${t('admin.ai.regen-btn')}</button>
+                    <button type="button" id="api-f-agent-instructions-btn" class="btn btn-sm btn-secondary">${t('admin.ai.agent-instructions-btn')}</button>
                 </div>
                 <p class="admin-ai-token-hint">${t('admin.api.token-hint')}</p>
             </div>` : ''}
@@ -2526,6 +2532,10 @@ const openApiAccountForm = (u) => {
     document.getElementById('api-f-save-btn').addEventListener('click', () => saveApiAccount(u?.uid ?? null));
     if (!isNew) {
         document.getElementById('api-f-regen-btn').addEventListener('click', () => regenerateApiToken(u.uid, u.name));
+        // The same instructions an AI user's form offers: an API account's token is just as
+        // likely to be handed to an agent or a script.
+        document.getElementById('api-f-agent-instructions-btn').addEventListener('click', () =>
+            showAgentInstructions(revealedTokens.get(u.uid) || '', u.uid));
     }
     wireSpacesField('api-f');
     document.getElementById('admin-api-add-btn')?.classList.add('hidden');
