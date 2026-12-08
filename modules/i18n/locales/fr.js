@@ -1744,6 +1744,7 @@ export default {
     'admin.ai.tool.wiki_list_people': "Lister les noms des personnes, pour les mentionner",
     'admin.ai.tool.wiki_mention_users': "Prévenir des personnes en les mentionnant",
     'admin.ai.tool.wiki_post_chat': "Publier dans une discussion ou celle d'une page",
+    'admin.ai.tool.wiki_ask_ai_user': "Demander à un autre utilisateur IA, qui répond dans un fil de discussion",
     'admin.ai.tool.wiki_remember': "Enregistrer un souvenir",
     'admin.ai.tool.wiki_recall': "Chercher dans ses souvenirs",
     'admin.ai.tool.wiki_forget': "Supprimer un souvenir",

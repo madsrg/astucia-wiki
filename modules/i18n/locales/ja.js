@@ -626,6 +626,7 @@ export default {
     'admin.ai.tool.wiki_list_people': "人の名前を一覧表示（メンションのため）",
     'admin.ai.tool.wiki_mention_users': "メンションで人に通知",
     'admin.ai.tool.wiki_post_chat': "チャットまたはページのチャットに投稿",
+    'admin.ai.tool.wiki_ask_ai_user': "別の AI ユーザーに尋ねる（チャットスレッドで回答）",
     'admin.ai.tool.wiki_remember': "メモリを保存",
     'admin.ai.tool.wiki_recall': "自分のメモリを検索",
     'admin.ai.tool.wiki_forget': "メモリを削除",

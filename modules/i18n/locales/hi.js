@@ -1927,6 +1927,7 @@ export default {
     'admin.ai.tool.wiki_list_people': "लोगों के नाम सूचीबद्ध करें, ताकि उनका उल्लेख हो सके",
     'admin.ai.tool.wiki_mention_users': "उल्लेख करके लोगों को सूचित करें",
     'admin.ai.tool.wiki_post_chat': "चैट या पेज की चैट में लिखें",
+    'admin.ai.tool.wiki_ask_ai_user': "किसी अन्य AI उपयोगकर्ता से पूछें, जो चैट थ्रेड में उत्तर देता है",
     'admin.ai.tool.wiki_remember': "एक स्मृति सहेजें",
     'admin.ai.tool.wiki_recall': "अपनी स्मृतियों में खोजें",
     'admin.ai.tool.wiki_forget': "एक स्मृति हटाएँ",

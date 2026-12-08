@@ -65,7 +65,7 @@ function resolve_service_token_auth(): ?array {
  * The wiki tools that write. Used by the tool layer (wiki_ai_tools.php: reader role, frozen
  * Spaces, the skills folder, the audit) and by the REST role rule below.
  */
-const WIKI_AI_WRITE_TOOLS = ['wiki_write_page', 'wiki_write_json', 'wiki_upload_file', 'wiki_update_list_item', 'wiki_add_list_item', 'wiki_create_list', 'wiki_add_tags', 'wiki_set_tags', 'wiki_mention_users', 'wiki_post_chat', 'wiki_rename_page', 'wiki_remember', 'wiki_forget'];
+const WIKI_AI_WRITE_TOOLS = ['wiki_write_page', 'wiki_write_json', 'wiki_upload_file', 'wiki_update_list_item', 'wiki_add_list_item', 'wiki_create_list', 'wiki_add_tags', 'wiki_set_tags', 'wiki_mention_users', 'wiki_post_chat', 'wiki_ask_ai_user', 'wiki_rename_page', 'wiki_remember', 'wiki_forget'];
 
 /**
  * May this token use the REST API (api.php, getfile.php)? API accounts always may: REST is

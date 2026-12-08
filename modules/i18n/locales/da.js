@@ -1732,6 +1732,7 @@ export default {
     'admin.ai.tool.wiki_list_people': "Vis personers navne for at kunne omtale dem",
     'admin.ai.tool.wiki_mention_users': "Giv personer besked ved at omtale dem",
     'admin.ai.tool.wiki_post_chat': "Skriv i en chat eller en sides chat",
+    'admin.ai.tool.wiki_ask_ai_user': "Spørg en anden AI-bruger, som svarer i en chattråd",
     'admin.ai.tool.wiki_remember': "Gem en hukommelse",
     'admin.ai.tool.wiki_recall': "Søg i sine hukommelser",
     'admin.ai.tool.wiki_forget': "Slet en hukommelse",

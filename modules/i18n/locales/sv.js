@@ -1744,6 +1744,7 @@ export default {
     'admin.ai.tool.wiki_list_people': "Lista personers namn för att kunna nämna dem",
     'admin.ai.tool.wiki_mention_users': "Meddela personer genom att nämna dem",
     'admin.ai.tool.wiki_post_chat': "Skriv i en chatt eller en sidas chatt",
+    'admin.ai.tool.wiki_ask_ai_user': "Fråga en annan AI-användare, som svarar i en chatttråd",
     'admin.ai.tool.wiki_remember': "Spara ett minne",
     'admin.ai.tool.wiki_recall': "Sök i sina minnen",
     'admin.ai.tool.wiki_forget': "Radera ett minne",

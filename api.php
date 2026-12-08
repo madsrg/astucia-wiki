@@ -486,6 +486,15 @@ if (isset($_REQUEST['action'])) {
     require_once __DIR__ . '/wiki_ai_tools.php';
 
     function trigger_ai_response($ai_user, $chat_file, $chat_data, $indexer, $space_dir, $placeholder_id = null) {
+        // How far down a chain of AI-to-AI requests this run is (its placeholder's hand-off
+        // record), for wiki_ask_ai_user: a question it asks is one hop further.
+        $GLOBALS['_wiki_ai_run_hop'] = 0;
+        foreach ($chat_data['messages'] ?? [] as $_hm) {
+            if ($placeholder_id !== null && (int)($_hm['id'] ?? -1) === (int)$placeholder_id) {
+                $GLOBALS['_wiki_ai_run_hop'] = (int)($_hm['handoff']['hop'] ?? 0);
+                break;
+            }
+        }
         $config        = wiki_ai_effective_config($ai_user);   // connection fields laid over ai_config
         $provider      = $config['provider']         ?? 'openai';
         $family        = llm_family($provider);

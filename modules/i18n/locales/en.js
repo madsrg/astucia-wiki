@@ -626,6 +626,7 @@ export default {
     'admin.ai.tool.wiki_list_people': "List people's names, to mention them",
     'admin.ai.tool.wiki_mention_users': "Notify people by mentioning them",
     'admin.ai.tool.wiki_post_chat': "Post in a chat or a page's chat",
+    'admin.ai.tool.wiki_ask_ai_user': "Ask another AI user, which answers in a chat thread",
     'admin.ai.tool.wiki_remember': "Save a memory",
     'admin.ai.tool.wiki_recall': "Search its memories",
     'admin.ai.tool.wiki_forget': "Delete a memory",

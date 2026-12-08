@@ -285,6 +285,19 @@ function wiki_tool_definitions(bool $with_memory = true, bool $with_skills = fal
             ],
         ],
         [
+            'name'        => 'wiki_ask_ai_user',
+            'description' => 'Ask another of this wiki\'s AI users for its input. Your question is posted in a chat thread, addressed to it, and it answers there — not here: the answer runs as a background job, usually within a few minutes, using that AI user\'s own model, instructions and tools. "target" is a .chat thread, or a Markdown page (.md) for its own chat (created if needed). Read the thread later (wiki_read_page) for the answer. Writing #Name in a message with another tool does not reach an AI user — this tool does. Not to yourself, not to a switched-off AI user, and not while AI users are paused or the one asked is over its daily limit. Requests asked from within a chain of AI users asking each other stop after ' . WIKI_AI_HANDOFF_MAX_TOOL . ' steps. Only available when the AI user has editor role.',
+            'params'      => [
+                'type'       => 'object',
+                'properties' => [
+                    'name'     => ['type' => 'string', 'description' => 'The AI user to ask, by name, e.g. "Atlas". A name that matches none is answered with the list of AI users.'],
+                    'question' => ['type' => 'string', 'description' => 'What you want it to answer or do, in Markdown — self-contained, since it sees the thread but not your conversation.'],
+                    'target'   => ['type' => 'string', 'description' => 'Where to ask and where it answers: a .chat thread, or a .md page for its page chat, e.g. Team.chat or Reports/Q3.md'],
+                ],
+                'required'   => ['name', 'question', 'target'],
+            ],
+        ],
+        [
             'name'        => 'wiki_remember',
             'description' => 'Store one fact in your persistent memory for this space, as an ordinary wiki page in memory/. Use it when the user tells you something worth keeping beyond this conversation — a decision, a preference, a convention, how they work. One fact per memory. The title is what you see in your memory listing later, so write it as a short sentence rather than a keyword. Calling it again with the same title replaces that memory, which is how you correct one. Do not store secrets, and do not copy what is already on a wiki page — remember where it is instead. Only available when the space keeps memories and this AI user has learning enabled.',
             'params'      => [
@@ -583,6 +596,12 @@ function parse_search_query(string $raw): array {
 // an install with SEARCH_ENGINE=sqlite and invisible on one without it.
 const WIKI_AI_SEARCH_EXTS = ['md', 'json'];
 
+// How many AI users asking each other one after another (wiki_ask_ai_user) before the chain
+// stops — the hand-off cap (WIKI_AI_HANDOFF_MAX in ai_core.php), repeated here because the
+// tool descriptions are built in processes (mcp.php, the cron runner) that may not have
+// loaded ai_core yet. Kept equal by tests/ai_ask_ai_user.test.sh.
+const WIKI_AI_HANDOFF_MAX_TOOL = 3;
+
 // Files libraries (files_library.php). What one tool result may carry: a text file's text
 // up to the first, a non-text file base64-encoded up to the second (it is ~4/3 the size on
 // the wire, and every byte of it is paid for as input tokens), an upload up to the third.
@@ -673,6 +692,8 @@ const WIKI_AI_AUDIT_TOOLS = [
     // Only when it creates a page's chat, which is the create_chat action's entry in
     // audit.php made by an AI. Posting into a thread is a chat message, out of scope.
     'wiki_post_chat'     => ['page',       'target'],
+    // As wiki_post_chat: logged only when it creates a page's chat to ask in.
+    'wiki_ask_ai_user'   => ['page',       'target'],
     // A file saved into a library: `attach`, as the upload_to_folder action is in audit.php.
     // The object is the file as saved, which a collision can rename — taken from the result.
     'wiki_upload_file'   => ['attachment', 'path'],
@@ -813,7 +834,7 @@ function execute_ai_tool($tool_name, $tool_input, $ai_user, $indexer, $space_dir
     if (in_array($tool_name, WIKI_AI_WRITE_TOOLS, true) && wiki_space_dir_is_readonly($space_dir)) {
         $denied = 'Error: the space "' . basename(rtrim($space_dir, '/')) . '" is read-only; nothing in it can be changed.';
         _wiki_ai_audit($tool_name, $tool_input, $ai_user, $indexer, $space_dir, $denied,
-                       $tool_name === 'wiki_post_chat' ? _wiki_post_chat_existed($tool_input, $space_dir)
+                       in_array($tool_name, ['wiki_post_chat', 'wiki_ask_ai_user'], true) ? _wiki_post_chat_existed($tool_input, $space_dir)
                            : is_file(rtrim($space_dir, '/') . '/' . ltrim(str_replace('..', '', (string)($tool_input['path'] ?? '')), '/')));
         return $denied;
     }
@@ -849,7 +870,7 @@ function execute_ai_tool($tool_name, $tool_input, $ai_user, $indexer, $space_dir
         $existed = is_file(rtrim($space_dir, '/') . '/'
                  . ltrim(str_replace('..', '', (string)($tool_input['path'] ?? '')), '/'));
     }
-    if ($tool_name === 'wiki_post_chat') $existed = _wiki_post_chat_existed($tool_input, $space_dir);
+    if ($tool_name === 'wiki_post_chat' || $tool_name === 'wiki_ask_ai_user') $existed = _wiki_post_chat_existed($tool_input, $space_dir);
     $result = _execute_ai_tool_dispatch($tool_name, $tool_input, $ai_user, $indexer, $space_dir);
     wiki_trace_add(['type' => 'tool', 'name' => $tool_name, 'input' => $tool_input, 'output' => $result]);
     _wiki_ai_audit($tool_name, $tool_input, $ai_user, $indexer, $space_dir, $result, $existed);
@@ -894,7 +915,7 @@ function _wiki_ai_audit(string $tool, array $input, $ai_user, $indexer, string $
         $rel = WIKI_MEMORY_DIR . '/' . wiki_memory_slug($rel) . '.md';
     }
     if ($tool === 'wiki_mention_users' && strtolower(pathinfo($rel, PATHINFO_EXTENSION)) === 'chat') return;
-    if ($tool === 'wiki_post_chat') {
+    if ($tool === 'wiki_post_chat' || $tool === 'wiki_ask_ai_user') {
         if ($existed !== false) return;
         $rel = (string)wiki_page_chat_sidecar($rel);
     }
@@ -906,7 +927,7 @@ function _wiki_ai_audit(string $tool, array $input, $ai_user, $indexer, string $
         $verb = $existed ? 'update' : 'create';
     }
     elseif ($tool === 'wiki_create_list') $verb = 'create';
-    elseif ($tool === 'wiki_post_chat') $verb = 'create';
+    elseif ($tool === 'wiki_post_chat' || $tool === 'wiki_ask_ai_user') $verb = 'create';
     elseif ($tool === 'wiki_upload_file') {
         $saved = is_string($result) ? json_decode($result, true) : null;
         // A replaced file is an update of what was there, not a new attachment.
@@ -1171,6 +1192,9 @@ function _execute_ai_tool_dispatch($tool_name, $tool_input, $ai_user, $indexer, 
             git_auto_commit($mu_abs, $mu_git_name, $mu_git_email, 'Mention ' . implode(', ', $mu_resolved) . ' in ' . basename($mu_rel), $space_dir);
             return 'Mentioned ' . implode(', ', $mu_resolved) . ' in ' . $mu_rel
                  . '. They will see it in their My Mentions list.';
+
+        case 'wiki_ask_ai_user':
+            return wiki_ai_ask_ai_user($tool_input, $ai_user, $indexer, $space_dir);
 
         case 'wiki_post_chat': {
             if (($ai_user['role'] ?? 'reader') === 'reader') return 'Error: this AI user has read-only (reader) role and cannot post in chats.';
@@ -2040,4 +2064,92 @@ function wiki_ai_upload_file(array $input, array $ai_user, string $space_dir): s
     if ($replaced) $out['replaced'] = 'The existing "' . $final . '" was replaced.';
     if ($final !== $name) $out['renamed'] = 'A file named "' . $name . '" already existed, so this was saved as "' . $final . '". Pass "overwrite": true to replace it instead — only if asked to.';
     return _wiki_ai_lib_json($out);
+}
+
+// ── Asking another AI user (wiki_ask_ai_user) ──────────────────────────────────────────
+// The governed way for one AI user — the wiki's own, or an outside agent on MCP — to start
+// another. A #Name written with any other tool, or posted over REST by a token, is only text:
+// an AI user starting runs on the wiki's model from a side effect is how cost and loops get
+// out of hand. This posts the question in a thread as the caller, adds the answering AI's
+// placeholder carrying a hand-off record (hop, from, origin), and queues it as a one-off job
+// through the hand-off code (ai_handoff.php): same queue, same per-requester cap, same
+// delivery, and the answer's own #mentions continue the same counted chain.
+function wiki_ai_ask_ai_user(array $input, array $caller, $indexer, string $space_dir): string {
+    require_once __DIR__ . '/ai_handoff.php';
+    if (($caller['role'] ?? 'reader') === 'reader') return 'Error: this account has read-only (reader) role and cannot ask AI users.';
+    $name = ltrim(trim((string)($input['name'] ?? '')), '#');
+    $question = trim((string)($input['question'] ?? ''));
+    if ($name === '') return 'Error: "name" is required — the AI user to ask.';
+    if ($question === '') return 'Error: "question" is required.';
+    if (mb_strlen($question) > WIKI_AI_CHAT_MAX_CHARS) {
+        return 'Error: the question is longer than ' . WIKI_AI_CHAT_MAX_CHARS . ' characters. Write a page and ask about it instead.';
+    }
+    $rel = ltrim(str_replace('..', '', (string)($input['target'] ?? '')), '/');
+    if ($rel === '') return 'Error: "target" is required — a .chat thread, or a .md page for its page chat.';
+    $ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
+    if (!in_array($ext, ['md', 'chat'], true)) return 'Error: target must be a .md page (for its page chat) or a .chat thread.';
+    if (wiki_is_memory_path($rel)) return 'Error: memory pages have no chat.';
+
+    $target = null; $ai_names = [];
+    foreach (_wiki_handoff_users() as $u) {
+        if (empty($u['is_ai'])) continue;
+        $ai_names[] = (string)($u['name'] ?? '');
+        if (mb_strtolower((string)($u['name'] ?? '')) === mb_strtolower($name)) $target = $u;
+    }
+    if ($target === null) return 'Error: there is no AI user called "' . $name . '". The AI users are: ' . implode(', ', $ai_names) . '.';
+    if ((int)($target['uid'] ?? 0) === (int)($caller['uid'] ?? 0)) return 'Error: an AI user cannot ask itself.';
+    if (wiki_ai_disabled($target)) return 'Error: AI user ' . $target['name'] . ' is switched off.';
+    if (wiki_ai_paused()) return 'Error: ' . wiki_ai_paused_text();
+    if ($limit = wiki_ai_limit_block($target)) return 'Error: ' . wiki_ai_limit_text($target, $limit);
+    // It answers in this Space, so it has to be allowed here.
+    $acl = actor_spaces_filter((string)($target['role'] ?? 'editor'), $target);
+    $space_name = basename(rtrim($space_dir, '/'));
+    if ($acl !== null && rtrim($space_dir, '/') !== rtrim(PAGES_DIR, '/') && !in_array($space_name, $acl, true)) {
+        return 'Error: AI user ' . $target['name'] . ' does not work in the space "' . $space_name . '".';
+    }
+    $hop = (int)($GLOBALS['_wiki_ai_run_hop'] ?? 0);
+    if ($hop >= WIKI_AI_HANDOFF_MAX) {
+        return 'Error: this request is already ' . $hop . ' steps down a chain of AI users asking each other, which stops at '
+             . WIKI_AI_HANDOFF_MAX . '. Answer with what you have, or ask a person.';
+    }
+
+    try {
+        if ($ext === 'md') {
+            $thread = wiki_page_chat_ensure($space_dir, $rel, $indexer, ['uid' => $caller['uid'] ?? null, 'name' => $caller['name'] ?? 'AI']);
+        } else {
+            $abs = rtrim($space_dir, '/') . '/' . $rel;
+            if (!is_file($abs)) return 'Error: chat thread not found: ' . $rel . '. To ask in a page\'s chat, pass the page itself (the .md path).';
+            $thread = ['rel' => $rel, 'abs' => $abs, 'created' => false];
+        }
+    } catch (\Throwable $e) {
+        return 'Error: ' . $e->getMessage();
+    }
+
+    $from = ['uid' => (int)($caller['uid'] ?? 0), 'name' => (string)($caller['name'] ?? 'AI')];
+    $text = '#' . $target['name'] . ' ' . $question;
+    $plan = _wiki_handoff_chat($thread['abs'], function (array $data) use ($thread, $target, $from, $text, $hop) {
+        $q_id = (int)($data['nextMessageId'] ?? 1);
+        $data['messages'][] = ['id' => $q_id, 'uid' => $from['uid'], 'name' => $from['name'], 'timestamp' => date('c'), 'text' => $text];
+        $data['messages'][] = ['id' => $q_id + 1, 'uid' => (int)($target['uid'] ?? 0), 'name' => (string)$target['name'],
+            'timestamp' => date('c'), 'text' => '', 'pending' => true,
+            'handoff' => ['hop' => $hop + 1, 'from' => $from, 'origin' => $from]];
+        $data['nextMessageId'] = $q_id + 2;
+        wiki_chat_write($thread['abs'], $data);
+        return ['target' => $target, 'placeholder_id' => $q_id + 1, 'hop' => $hop + 1, 'origin' => $from,
+                'from' => $from, 'reply' => $text, 'data' => $data];
+    });
+    if ($plan === null) return 'Error: could not read the chat thread ' . $thread['rel'] . '.';
+    // A @Person in the question reaches them, as it would from wiki_post_chat.
+    if (function_exists('wiki_mention_announce')) wiki_mention_announce($question, '', $from['uid']);
+
+    if (!wiki_ai_handoff_queue($plan, $thread['abs'], $space_dir)) {
+        return 'Error: there are already ' . AGENT_JOB_MAX_QUEUED_PER_USER . ' background requests waiting for this account, so '
+             . $target['name'] . ' was not asked. The thread says so. Try again when one has finished.';
+    }
+    $eta = agent_job_eta_minutes();
+    return 'Asked ' . $target['name'] . ' in ' . $thread['rel'] . ($thread['created'] ? ' (the page had no chat yet, so it was created)' : '')
+         . '. Its answer will replace message ' . $plan['placeholder_id'] . ' there, '
+         . ($eta !== null ? 'probably within ' . $eta . ' minute' . ($eta === 1 ? '' : 's') . '.'
+                          : 'but the background runner does not appear to be running, so it may not come soon.')
+         . ' Read the thread with wiki_read_page to see it.';
 }

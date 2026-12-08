@@ -1548,6 +1548,9 @@ function _ai_quick_reply(array $ai_user, string $system, string $user_msg, int $
  */
 function run_agent_job(array $job, array $ai_user, PageIndexer $indexer, string $space_dir,
                        ?callable $on_progress = null): array {
+    // Its place in a chain of AI-to-AI requests, for wiki_ask_ai_user. Set per job: the cron
+    // runner runs many jobs in one process, and each starts from its own record.
+    $GLOBALS['_wiki_ai_run_hop'] = (int)($job['handoff']['hop'] ?? 0);
     // --- Extract LLM config ---
     $config        = wiki_ai_effective_config($ai_user);   // connection fields laid over ai_config
     $provider      = $config['provider']      ?? 'openai';

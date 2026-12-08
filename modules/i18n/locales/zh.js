@@ -1861,6 +1861,7 @@ export default {
     'admin.ai.tool.wiki_list_people': "列出人员姓名，以便提及他们",
     'admin.ai.tool.wiki_mention_users': "通过提及来通知人员",
     'admin.ai.tool.wiki_post_chat': "在聊天或页面聊天中发言",
+    'admin.ai.tool.wiki_ask_ai_user': "询问另一个 AI 用户，它会在聊天线程中回答",
     'admin.ai.tool.wiki_remember': "保存一条记忆",
     'admin.ai.tool.wiki_recall': "搜索自己的记忆",
     'admin.ai.tool.wiki_forget': "删除一条记忆",
