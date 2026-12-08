@@ -7,6 +7,7 @@ import { icons } from '../core/icons.js';
 import { renderTree } from '../file_tree/index.js';
 import { insertMarkdown, insertBlock } from './editor.js';
 import { isHtmlPage, link as htmlLink } from './html_insert.js';
+import { t } from '../i18n/index.js';
 
 const closeLinkLightbox = () => {
     document.getElementById('link-lightbox').classList.add('hidden');
@@ -23,6 +24,31 @@ const loadLinkTree = async (space) => {
     if (result.success) {
         linkFileTree.innerHTML = '';
         renderTree(result.data, linkFileTree);
+        if (state.linkInsertionMode === 'include') onlyMarkdown(linkFileTree);
+    }
+};
+
+const isMarkdown = (el) => el.dataset.type === 'file' && /\.md$/i.test(el.dataset.path || '');
+
+/**
+ * Include page (Alt+P): leave only Markdown pages, and the folders that lead to one.
+ * {include:ID} pastes the page's text in, which for a chat, list, JSON page, diagram or
+ * saved search is its raw data. Folders are pruned bottom-up — a folder holding nothing
+ * that can be included is a dead end in this dialog.
+ */
+const onlyMarkdown = (root) => {
+    const items = [...root.querySelectorAll('li')].reverse();   // children before parents
+    for (const li of items) {
+        const c = li.querySelector(':scope > .file-item-content');
+        if (!c) continue;
+        const keep = c.dataset.type === 'folder' ? !!li.querySelector('li') : isMarkdown(c);
+        if (!keep) li.remove();
+    }
+    if (!root.querySelector('li')) {
+        const em = document.createElement('em');
+        em.style.cssText = 'color:var(--text-muted);padding:0.5rem';
+        em.textContent = t('link.no-includable');
+        root.replaceChildren(em);
     }
 };
 
@@ -74,7 +100,12 @@ export const init = () => {
         const type = contentTarget.dataset.type;
         const id   = contentTarget.dataset.id;
 
-        if (type === 'file') {
+        // The tree's node types (file_tree, not currentPageType): Markdown and JSON pages
+        // are 'file', the other page files have their own. Any page can be linked to by id;
+        // only a Markdown page can be included (onlyMarkdown hides the rest in that mode).
+        // Clicking one of those used to do nothing at all, in either mode.
+        const linkable = ['file', 'chat', 'list', 'diagram', 'search'].includes(type);
+        if (linkable && id && (state.linkInsertionMode !== 'include' || isMarkdown(contentTarget))) {
             if (state.linkInsertionMode === 'include') {
                 insertBlock(`{include:${id}}`);
             } else {

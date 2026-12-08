@@ -240,6 +240,7 @@ export default {
     'chat.cmd.purge-fail':      'Det gick inte att rensa meddelandena',
 
     'link.title': 'Länk till sida', 'link.space-label': 'Space:',
+    'link.no-includable': "Inga Markdown-sidor att infoga här.",
     'ext-link.title': 'Extern länk', 'ext-link.url-label': 'URL:',
     'ext-link.text-label': 'Länktext:', 'ext-link.text-ph': 'Länktext',
     'ext-link.insert-btn': 'Infoga länk',

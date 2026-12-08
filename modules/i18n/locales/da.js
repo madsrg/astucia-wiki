@@ -243,6 +243,7 @@ export default {
     'chat.cmd.purge-fail':      'Kunne ikke rydde op i beskederne',
 
     'link.title': 'Link til side', 'link.space-label': 'Space:',
+    'link.no-includable': "Ingen Markdown-sider at indsætte her.",
     'ext-link.title': 'Eksternt link', 'ext-link.url-label': 'URL:',
     'ext-link.text-label': 'Linktekst:', 'ext-link.text-ph': 'Linktekst',
     'ext-link.insert-btn': 'Indsæt link',

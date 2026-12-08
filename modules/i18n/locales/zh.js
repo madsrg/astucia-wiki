@@ -345,6 +345,7 @@ export default {
     'chat.cmd.purge-btn': '清除',
     'chat.cmd.purge-fail': '清除消息失败',
     'link.title': '链接到页面',
+    'link.no-includable': "这里没有可包含的 Markdown 页面。",
     'link.space-label': '空间：',
     'ext-link.title': '外部链接',
     'ext-link.url-label': 'URL：',

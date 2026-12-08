@@ -240,6 +240,7 @@ export default {
     'chat.cmd.purge-fail':      'Nachrichten konnten nicht bereinigt werden',
 
     'link.title': 'Link zu Seite', 'link.space-label': 'Space:',
+    'link.no-includable': "Hier gibt es keine Markdown-Seiten zum Einbinden.",
     'ext-link.title': 'Externer Link', 'ext-link.url-label': 'URL:',
     'ext-link.text-label': 'Linktext:', 'ext-link.text-ph': 'Linktext',
     'ext-link.insert-btn': 'Link einfügen',

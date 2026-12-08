@@ -240,6 +240,7 @@ export default {
     'chat.cmd.purge-fail':      'Impossible de purger les messages',
 
     'link.title': 'Lien vers une page', 'link.space-label': 'Space :',
+    'link.no-includable': "Aucune page Markdown à inclure ici.",
     'ext-link.title': 'Lien externe', 'ext-link.url-label': 'URL :',
     'ext-link.text-label': 'Texte du lien :', 'ext-link.text-ph': 'Texte du lien',
     'ext-link.insert-btn': 'Insérer le lien',

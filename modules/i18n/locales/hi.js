@@ -371,6 +371,7 @@ export default {
 
     // Link lightbox
     'link.title': 'पेज से लिंक करें',
+    'link.no-includable': "यहाँ शामिल करने के लिए कोई Markdown पेज नहीं है।",
     'link.space-label': 'स्पेस:',
 
     // External link lightbox

@@ -666,6 +666,7 @@ export default {
 
     // Link lightbox
     'link.title':         'Link to Page',
+    'link.no-includable': "No Markdown pages here to include.",
     'link.space-label':   'Space:',
 
     // External link lightbox
