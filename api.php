@@ -6840,6 +6840,13 @@ if (isset($_REQUEST['action'])) {
                         // REST API access for this AI user's token (wiki_ai_rest_allowed): off
                         // unless ticked. Not sent = keep what is stored.
                         if (!empty($ai_cfg_in['rest_api'] ?? $ec['rest_api'] ?? false)) $nc['rest_api'] = true;
+                        // Its instructions sent to MCP clients using its token (wiki_ai_mcp_shared_prompt):
+                        // off unless ticked; not sent = keep what is stored.
+                        if (!empty($ai_cfg_in['mcp_share_prompt'] ?? $ec['mcp_share_prompt'] ?? false)) $nc['mcp_share_prompt'] = true;
+                        if (!empty($nc['mcp_share_prompt']) !== !empty($ec['mcp_share_prompt'])) {
+                            wiki_audit_log('update', 'success', ['object' => $ai_name, 'object_type' => 'ai_user',
+                                'object_id' => (string)$ai_uid, 'change_type' => !empty($nc['mcp_share_prompt']) ? 'ai_prompt_shared_mcp' : 'ai_prompt_unshared_mcp']);
+                        }
                         // Who opened (or closed) the wider door for an AI user's token is worth a line.
                         if (!empty($nc['rest_api']) !== !empty($ec['rest_api'])) {
                             wiki_audit_log('update', 'success', ['object' => $ai_name, 'object_type' => 'ai_user',
@@ -6889,7 +6896,8 @@ if (isset($_REQUEST['action'])) {
                             'avatar'           => $ai_avatar ?? '',
                         ] + (($ai_tools_new = wiki_ai_tools_normalize($ai_cfg_in['tools'] ?? null, $ai_role)) !== null
                             ? ['tools' => $ai_tools_new] : [])
-                          + (!empty($ai_cfg_in['rest_api']) ? ['rest_api' => true] : []),
+                          + (!empty($ai_cfg_in['rest_api']) ? ['rest_api' => true] : [])
+                          + (!empty($ai_cfg_in['mcp_share_prompt']) ? ['mcp_share_prompt' => true] : []),
                     ], $new_ai_token);
                 }
                 file_put_contents(WIKI_SYSTEM_DATA . 'users.json', json_encode($uf_sai, JSON_PRETTY_PRINT));

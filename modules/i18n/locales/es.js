@@ -1027,6 +1027,8 @@ export default {
     'admin.ai.token-hint': 'Solo se guarda una huella del token, así que no puede volver a mostrarse. ¿Lo has perdido? Genera uno nuevo: el anterior deja de funcionar al instante y el nuevo se muestra una vez.',
     'admin.ai.rest-api-label': 'Permitir el acceso a la API REST con este token',
     'admin.ai.rest-api-hint': 'Desactivado: un programa externo que use el token de este usuario de IA solo llega al endpoint MCP (<code>mcp.php</code>), donde se aplican su elección de herramientas, la pausa y todas las reglas. Activado: también puede usar la API REST (<code>api.php</code>) y descargar archivos (<code>getfile.php</code>), como lector si no tiene ninguna herramienta de escritura marcada. Las ejecuciones de IA propias de la wiki no lo necesitan.',
+    'admin.ai.mcp-share-prompt-label': 'Enviar estas instrucciones a los clientes MCP que usen el token de este usuario de IA',
+    'admin.ai.mcp-share-prompt-hint': 'Un agente externo que se conecte a <code>mcp.php</code> con este token las recibe en el saludo inicial, tras las convenciones propias de la wiki, y como el prompt MCP <code>ai_user_instructions</code>, para que trabaje dentro del rol y la misión de este usuario de IA. La página del prompt se envía aunque esté en un espacio al que el token no llega. Desactivado: se quedan en la wiki.',
     'admin.token.title': 'Guarda este token ahora',
     'admin.token.warn': 'Esta es la única vez que se muestra el token de {name}. Cópialo y guárdalo en un lugar seguro, como un gestor de contraseñas. La wiki solo guarda una huella de él y no puede volver a mostrarlo; si se pierde, genera uno nuevo.',
     'admin.token.usage': 'Envíalo en la cabecera Authorization: Bearer <token>.',

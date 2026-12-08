@@ -1027,6 +1027,8 @@ export default {
     'admin.ai.token-hint': 'Gespeichert wird nur ein Fingerabdruck des Tokens, daher kann es nicht erneut angezeigt werden. Verloren? Erzeugen Sie ein neues — das alte funktioniert sofort nicht mehr, und das neue wird einmal angezeigt.',
     'admin.ai.rest-api-label': 'REST-API-Zugriff mit diesem Token erlauben',
     'admin.ai.rest-api-hint': 'Aus: Ein externes Programm mit dem Token dieses KI-Benutzers erreicht nur den MCP-Endpunkt (<code>mcp.php</code>), wo Werkzeugauswahl, Pause und alle Regeln gelten. An: Es darf auch die REST-API (<code>api.php</code>) nutzen und Dateien abrufen (<code>getfile.php</code>) — als Leser, wenn kein schreibendes Werkzeug ausgewählt ist. Die eigenen KI-Läufe des Wikis brauchen es nicht.',
+    'admin.ai.mcp-share-prompt-label': 'Diese Anweisungen an MCP-Clients senden, die das Token dieses KI-Benutzers verwenden',
+    'admin.ai.mcp-share-prompt-hint': 'Ein externer Agent, der sich mit diesem Token mit <code>mcp.php</code> verbindet, erhält sie im Handshake nach den Konventionen des Wikis und als MCP-Prompt <code>ai_user_instructions</code> — damit er innerhalb der Rolle und Aufgabe dieses KI-Benutzers arbeitet. Die Prompt-Seite wird gesendet, auch wenn sie in einem Bereich liegt, den das Token nicht erreicht. Aus: Sie bleiben im Wiki.',
     'admin.token.title': 'Dieses Token jetzt sichern',
     'admin.token.warn': 'Das Token für {name} wird nur dieses eine Mal angezeigt. Kopieren Sie es und bewahren Sie es sicher auf, etwa in einem Passwort-Manager. Das Wiki speichert nur einen Fingerabdruck davon und kann es nicht erneut anzeigen — geht es verloren, erzeugen Sie ein neues.',
     'admin.token.usage': 'Senden Sie es als Header Authorization: Bearer <token>.',

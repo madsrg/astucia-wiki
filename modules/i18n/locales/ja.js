@@ -1545,6 +1545,8 @@ export default {
     'admin.ai.token-hint': '保存されるのはトークンのフィンガープリントだけなので、再表示はできません。紛失した場合は再生成してください。古いトークンはすぐに無効になり、新しいトークンは一度だけ表示されます。',
     'admin.ai.rest-api-label': 'このトークンで REST API へのアクセスを許可',
     'admin.ai.rest-api-hint': 'オフ: この AI ユーザーのトークンを使う外部プログラムは MCP エンドポイント（<code>mcp.php</code>）にのみアクセスでき、ツール選択・一時停止・すべてのルールが適用されます。オン: REST API（<code>api.php</code>）の利用とファイルの取得（<code>getfile.php</code>）も可能になります（書き込みツールが未選択なら閲覧者として）。Wiki 自身の AI 実行には不要です。',
+    'admin.ai.mcp-share-prompt-label': 'この AI ユーザーのトークンを使う MCP クライアントにこれらの指示を送信',
+    'admin.ai.mcp-share-prompt-hint': 'このトークンで <code>mcp.php</code> に接続する外部エージェントは、ハンドシェイクで（Wiki 自身の規約の後に）、また MCP プロンプト <code>ai_user_instructions</code> として受け取り、この AI ユーザーの役割と範囲内で作業します。プロンプトページは、トークンが到達できないスペースにあっても送信されます。オフ: 指示は Wiki 内にとどまります。',
     'admin.token.title': 'このトークンを今すぐ保存してください',
     'admin.token.warn': '{name} のトークンが表示されるのはこの一度だけです。コピーして、パスワードマネージャーなど安全な場所に保管してください。Wiki はトークンのフィンガープリントしか保存しないため、再表示できません。紛失した場合は再生成してください。',
     'admin.token.usage': 'ヘッダー Authorization: Bearer <token> として送信します。',

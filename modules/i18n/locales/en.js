@@ -1875,6 +1875,8 @@ export default {
     'admin.ai.token-hint':'Only a fingerprint of the token is stored, so it cannot be shown again. Lost it? Regenerate it — the old one stops working at once, and the new one is shown once.',
     'admin.ai.rest-api-label': 'Allow REST API access with this token',
     'admin.ai.rest-api-hint': 'Off: an outside program using this AI user\'s token reaches only the MCP endpoint (<code>mcp.php</code>), where its tool choice, the pause and every guard apply. On: it may also use the REST API (<code>api.php</code>) and fetch files (<code>getfile.php</code>) — as a reader if no writing tool is ticked. Not needed by the wiki\'s own AI runs.',
+    'admin.ai.mcp-share-prompt-label': 'Send these instructions to MCP clients using this AI user\'s token',
+    'admin.ai.mcp-share-prompt-hint': 'An outside agent connecting to <code>mcp.php</code> with this token gets them in the handshake, after the wiki\'s own conventions, and as the MCP prompt <code>ai_user_instructions</code> — so it works within this AI user\'s role and remit. The prompt page is sent even if it lives in a Space the token cannot reach. Off: they stay inside the wiki.',
     'admin.token.title': 'Save this token now',
     'admin.token.warn': 'This is the only time the token for {name} is shown. Copy it and keep it somewhere safe, such as a password manager. The wiki stores only a fingerprint of it, so it cannot show it again — if it is lost, regenerate it.',
     'admin.token.usage': 'Send it as the header Authorization: Bearer <token>.',

@@ -653,6 +653,52 @@ function wiki_chat_context_prompt(string $space_name, string $chat_name, string 
         . "where ID and SPACE come from the wiki_list_pages results. Never use file paths as link targets for internal pages.\n\n";
 }
 
+/**
+ * What mcp.php tells an outside agent when it connects — the MCP `instructions` of the
+ * `initialize` handshake, which an MCP client puts in front of its model.
+ *
+ * An agent borrowing a token used to get only the tool descriptions, while the wiki's own
+ * AI runs get the Space's rules and the wiki's Markdown conventions — so the outside one
+ * wrote [[links]] where the wiki writes ?pageid= links, and tagged against a controlled
+ * taxonomy until refused. Built from the same functions as the chat and job prompts, so it
+ * cannot drift from them. Nothing per-conversation (no transcript, page, memory listing):
+ * an MCP connection has none of those, and skills are offered as MCP prompts already.
+ */
+function wiki_mcp_server_instructions(string $space_dir, ?array $actor = null): string {
+    $space = rtrim($space_dir, '/') === rtrim(PAGES_DIR, '/') ? '' : basename(rtrim($space_dir, '/'));
+    return ($space !== ''
+            ? "This is the \"{$space}\" Space of an Astucia Wiki, reached through its MCP server. "
+            : "This is an Astucia Wiki, reached through its MCP server, at its root (outside every Space) — connect with ?space=Name to work in a Space. ")
+        . "The wiki_* tools read and write it; each one's description says what it does and what it refuses. "
+        . "Write links between wiki pages as [Title](?pageid=ID&space=" . ($space !== '' ? $space : 'SPACE') . ") — the ids come from "
+        . "wiki_list_pages and wiki_search_pages — never as file paths, which break when a page is renamed. "
+        . "Read a page before rewriting it, and search before creating one, to avoid duplicates.\n"
+        . wiki_space_rules_prompt($space_dir)
+        . wiki_markdown_features_prompt()
+        . wiki_mentions_prompt()
+        . (($own = wiki_ai_mcp_shared_prompt($actor)) !== ''
+            ? "\n\nYou are working as the wiki's AI user \"" . ($actor['name'] ?? '') . "\". Its own instructions, "
+              . "as an administrator wrote them for it, follow. Where they assume a chat thread or an attached page, "
+              . "apply them to the task you were given instead.\n\n" . $own
+            : '');
+}
+
+/**
+ * The AI user's own instructions — its prompt page, else its prompt text — when an
+ * administrator chose to send them to MCP clients (`ai_config.mcp_share_prompt`, off unless
+ * set), else ''. Only for an AI user's token: an API account has no prompt. The default
+ * "You are a helpful assistant." is not sent; only what somebody wrote.
+ *
+ * The same text goes two ways: appended to the handshake instructions, and as the MCP prompt
+ * `ai_user_instructions` (underscores: a skill name cannot have them, so the two can never
+ * collide), which a client with a persona of its own can pull in when it wants to.
+ */
+function wiki_ai_mcp_shared_prompt(?array $actor): string {
+    if ($actor === null || empty($actor['is_ai']) || empty($actor['ai_config']['mcp_share_prompt'])) return '';
+    $cfg = $actor['ai_config'];
+    return trim(_resolve_system_prompt($cfg + ['system_prompt' => ''] ));
+}
+
 /** The same, for an agent job. $requester is '' for a scheduled job, which has none. */
 function wiki_job_context_prompt(string $space_name, string $dir_rel, string $requester = '',
                                  string $space_dir = '', $indexer = null, array $ai_config = []): string {

@@ -1027,6 +1027,8 @@ export default {
     'admin.ai.token-hint': 'Bara ett fingeravtryck av token sparas, så den kan inte visas igen. Tappat bort den? Generera en ny — den gamla slutar fungera direkt, och den nya visas en gång.',
     'admin.ai.rest-api-label': 'Tillåt åtkomst till REST-API:t med denna token',
     'admin.ai.rest-api-hint': 'Av: ett externt program som använder den här AI-användarens token når bara MCP-endpointen (<code>mcp.php</code>), där verktygsvalet, pausen och alla regler gäller. På: det får även använda REST-API:t (<code>api.php</code>) och hämta filer (<code>getfile.php</code>) — som läsare om inget skrivande verktyg är valt. Wikins egna AI-körningar behöver det inte.',
+    'admin.ai.mcp-share-prompt-label': 'Skicka dessa instruktioner till MCP-klienter som använder denna AI-användares token',
+    'admin.ai.mcp-share-prompt-hint': 'En extern agent som ansluter till <code>mcp.php</code> med denna token får dem i handskakningen efter wikins egna konventioner och som MCP-prompten <code>ai_user_instructions</code> — så att den arbetar inom AI-användarens roll och uppdrag. Promptsidan skickas även om den ligger i ett utrymme som token inte når. Av: de stannar i wikin.',
     'admin.token.title': 'Spara den här token nu',
     'admin.token.warn': 'Det här är enda gången token för {name} visas. Kopiera den och förvara den säkert, till exempel i en lösenordshanterare. Wikin sparar bara ett fingeravtryck av den och kan inte visa den igen — om den försvinner, generera en ny.',
     'admin.token.usage': 'Skicka den som huvudet Authorization: Bearer <token>.',

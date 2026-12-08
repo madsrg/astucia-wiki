@@ -1157,6 +1157,8 @@ export default {
     'admin.ai.token-hint': '系统只保存令牌的指纹，因此无法再次显示。丢失了？请重新生成——旧令牌会立即失效，新令牌只显示一次。',
     'admin.ai.rest-api-label': '允许使用此令牌访问 REST API',
     'admin.ai.rest-api-hint': '关闭：使用此 AI 用户令牌的外部程序只能访问 MCP 端点（<code>mcp.php</code>），工具选择、暂停和所有规则都适用。开启：它还可以使用 REST API（<code>api.php</code>）并获取文件（<code>getfile.php</code>）——若未勾选任何写入工具，则以读者身份。Wiki 自身的 AI 运行不需要此项。',
+    'admin.ai.mcp-share-prompt-label': '将这些指令发送给使用此 AI 用户令牌的 MCP 客户端',
+    'admin.ai.mcp-share-prompt-hint': '使用此令牌连接 <code>mcp.php</code> 的外部代理会在握手时（在 Wiki 自身约定之后）以及作为 MCP 提示 <code>ai_user_instructions</code> 收到这些指令，从而在此 AI 用户的角色和职责范围内工作。即使提示页面位于令牌无法访问的空间，也会发送。关闭：指令只留在 Wiki 内。',
     'admin.token.title': '立即保存此令牌',
     'admin.token.warn': '这是 {name} 的令牌唯一一次显示。请复制并妥善保存，例如存入密码管理器。Wiki 只保存它的指纹，无法再次显示——如果丢失，请重新生成。',
     'admin.token.usage': '请以请求头 Authorization: Bearer <token> 发送。',

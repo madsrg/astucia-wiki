@@ -1933,6 +1933,13 @@ const openAiUserForm = async (u) => {
                     </div>
                     <textarea id="ai-f-prompt" class="form-control admin-ai-prompt" rows="10" placeholder="${t('admin.ai.prompt-ph')}">${escHtml(cfg.system_prompt || '')}</textarea>
                 </div>
+                <div class="form-group">
+                    <label class="admin-ai-switch-row admin-ai-switch-boxed">
+                        <input type="checkbox" id="ai-f-mcp-share-prompt" class="space-settings-switch" ${cfg.mcp_share_prompt ? 'checked' : ''}>
+                        <span>${t('admin.ai.mcp-share-prompt-label')}</span>
+                    </label>
+                    <p class="form-hint">${t('admin.ai.mcp-share-prompt-hint')}</p>
+                </div>
             </div>
             <div class="ai-f-pane admin-ai-form-section" data-pane="model">
                 <div class="admin-ai-form-row">
@@ -2268,6 +2275,7 @@ const saveAiUser = async (uid) => {
     const max_tokens       = parseInt(document.getElementById('ai-f-tokens')?.value || '4096', 10);
     const daily_token_limit = Math.max(0, parseInt(document.getElementById('ai-f-daily-limit')?.value || '0', 10) || 0);
     const rest_api = !!document.getElementById('ai-f-rest-api')?.checked;
+    const mcp_share_prompt = !!document.getElementById('ai-f-mcp-share-prompt')?.checked;
     const always_background = !!document.getElementById('ai-f-background')?.checked;
     const enabledBox        = document.getElementById('ai-f-enabled');
     const reasoning_effort  = document.getElementById('ai-f-effort')?.value || '';
@@ -2302,7 +2310,7 @@ const saveAiUser = async (uid) => {
         // Only when the form drew the switch, so the server keeps what it has otherwise.
         ...(enabledBox ? { disabled: enabledBox.checked ? '0' : '1' } : {}),
         spaces: JSON.stringify(spaces),
-        ai_config: JSON.stringify({ connection_id, avatar, model, system_prompt, system_prompt_space, system_prompt_page, context_messages, temperature, max_tokens, daily_token_limit, rest_api, always_background, reasoning_effort, memory, skills, mcp_server_ids, mcp_instructions, tools }),
+        ai_config: JSON.stringify({ connection_id, avatar, model, system_prompt, system_prompt_space, system_prompt_page, context_messages, temperature, max_tokens, daily_token_limit, rest_api, mcp_share_prompt, always_background, reasoning_effort, memory, skills, mcp_server_ids, mcp_instructions, tools }),
     }, 'POST');
 
     saveBtn.disabled = false;

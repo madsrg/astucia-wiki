@@ -1027,6 +1027,8 @@ export default {
     'admin.ai.token-hint': 'Seule une empreinte du jeton est conservée : il ne peut pas être réaffiché. Perdu ? Régénérez-le — l’ancien cesse de fonctionner aussitôt, et le nouveau est affiché une fois.',
     'admin.ai.rest-api-label': 'Autoriser l\'accès à l\'API REST avec ce jeton',
     'admin.ai.rest-api-hint': 'Désactivé : un programme externe utilisant le jeton de cet utilisateur IA n\'atteint que le point d\'accès MCP (<code>mcp.php</code>), où s\'appliquent son choix d\'outils, la pause et toutes les règles. Activé : il peut aussi utiliser l\'API REST (<code>api.php</code>) et récupérer des fichiers (<code>getfile.php</code>) — en lecteur si aucun outil d\'écriture n\'est coché. Les exécutions IA propres au wiki n\'en ont pas besoin.',
+    'admin.ai.mcp-share-prompt-label': 'Envoyer ces instructions aux clients MCP utilisant le jeton de cet utilisateur IA',
+    'admin.ai.mcp-share-prompt-hint': 'Un agent externe qui se connecte à <code>mcp.php</code> avec ce jeton les reçoit lors de la poignée de main, après les conventions du wiki, et comme prompt MCP <code>ai_user_instructions</code> — pour qu\'il travaille dans le rôle et la mission de cet utilisateur IA. La page du prompt est envoyée même si elle se trouve dans un espace que le jeton ne peut pas atteindre. Désactivé : elles restent dans le wiki.',
     'admin.token.title': 'Enregistrez ce jeton maintenant',
     'admin.token.warn': 'C’est la seule fois que le jeton de {name} est affiché. Copiez-le et conservez-le en lieu sûr, par exemple dans un gestionnaire de mots de passe. Le wiki n’en garde qu’une empreinte et ne peut pas le réafficher — s’il est perdu, régénérez-le.',
     'admin.token.usage': 'Envoyez-le dans l’en-tête Authorization: Bearer <token>.',

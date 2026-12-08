@@ -103,6 +103,11 @@ try { index_sync_maybe($space_dir, $indexer, $_mcp_search_idx); } catch (\Throwa
 
 switch ($method) {
     case 'initialize':
+        // The wiki's conventions and this Space's rules, which an MCP client shows its model —
+        // what the wiki's own AI runs are told, minus anything per-conversation. ai_core.php
+        // holds the shared prompt texts; loaded only here, as the handshake is the one call
+        // that needs them.
+        require_once __DIR__ . '/ai_core.php';
         echo json_encode([
             'jsonrpc' => '2.0',
             'id'      => $id,
@@ -112,6 +117,7 @@ switch ($method) {
                 // token can pull the same procedures in — see prompts/list below.
                 'capabilities'    => ['tools' => (object)[], 'prompts' => (object)[]],
                 'serverInfo'      => ['name' => 'astuciawiki', 'version' => '1.0'],
+                'instructions'    => wiki_mcp_server_instructions($space_dir, $ai_auth_user),
             ],
         ]);
         break;
@@ -150,11 +156,31 @@ switch ($method) {
                 $mcp_prompts[] = ['name' => $sk['name'], 'description' => $sk['description'], 'arguments' => []];
             }
         }
+        // The AI user's own instructions, when its administrator chose to share them.
+        require_once __DIR__ . '/ai_core.php';
+        if (wiki_ai_mcp_shared_prompt($ai_auth_user) !== '') {
+            $mcp_prompts[] = ['name' => 'ai_user_instructions', 'arguments' => [],
+                              'description' => 'The instructions of the wiki\'s AI user "' . ($ai_auth_user['name'] ?? '') . '", whose token this is — its role and remit.'];
+        }
         echo json_encode(['jsonrpc' => '2.0', 'id' => $id, 'result' => ['prompts' => $mcp_prompts]]);
         break;
 
     case 'prompts/get':
         $mcp_pname = (string)($params['name'] ?? '');
+        if ($mcp_pname === 'ai_user_instructions') {
+            require_once __DIR__ . '/ai_core.php';
+            $mcp_own = wiki_ai_mcp_shared_prompt($ai_auth_user);
+            if ($mcp_own === '') {
+                echo json_encode(['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => -32602, 'message' => 'Unknown prompt: ' . $mcp_pname]]);
+                break;
+            }
+            echo json_encode(['jsonrpc' => '2.0', 'id' => $id, 'result' => [
+                'description' => 'The instructions of the wiki\'s AI user "' . ($ai_auth_user['name'] ?? '') . '"',
+                'messages'    => [['role' => 'user', 'content' => ['type' => 'text', 'text' =>
+                    'Work as the wiki\'s AI user "' . ($ai_auth_user['name'] ?? '') . '", following its instructions:' . "\n\n" . $mcp_own]]],
+            ]]);
+            break;
+        }
         $mcp_sk    = wiki_skills_active($space_dir, $ai_auth_user['ai_config'] ?? [])
                    ? wiki_skill_read($space_dir, $mcp_pname) : ['ok' => false, 'error' => 'skills are not available here'];
         if (!$mcp_sk['ok']) {
