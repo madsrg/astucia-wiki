@@ -7,6 +7,7 @@ import { icons } from '../core/icons.js';
 import { insertMarkdown, insertBlock } from './editor.js';
 import { isHtmlPage, image as htmlImage } from './html_insert.js';
 import { showToast } from '../core/utils.js';
+import { imageMarkup } from './image_insert.js';
 import { t } from '../i18n/index.js';
 
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'avif']);
@@ -232,15 +233,9 @@ export const init = () => {
             closeEl('insert-image-lightbox');
             return;
         }
-        let md;
-        if (w || h) {
-            const wAttr = w ? ` width="${w}"` : '';
-            const hAttr = h ? ` height="${h}"` : '';
-            md = `<img src="${url}" alt="${filename}"${wAttr}${hAttr}>`;
-        } else {
-            md = `![${filename}](${url})`;
-        }
-        insertMarkdown(md);
+        // imageMarkup — the rule paste and drag-and-drop use — escapes the name and the
+        // sizes; this built the <img> from them raw.
+        insertMarkdown(imageMarkup(url, filename, w, h));
         closeEl('insert-image-lightbox');
     });
 
