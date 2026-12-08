@@ -854,6 +854,8 @@ body {
 .tag-cloud-toggle:hover { text-decoration: underline; }
 .tag-cloud-empty { color: var(--accent-gray); font-size: 0.8rem; }
 .tag-cloud-branch { display: inline-flex; align-items: center; gap: 4px; }
+.tag-cloud-folder { background-color: transparent; color: var(--text-secondary, var(--accent-gray)); padding-left: 0; font-weight: 600; }
+.tag-cloud-folder:hover { background-color: transparent; color: var(--accent-blue); }
 .tag-cloud-caret { background: none; border: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 0.75rem; line-height: 1; }
 .tag-cloud-group { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
 .tag-cloud-children { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-left: 0.75rem; border-left: 2px solid var(--accent-gray); }

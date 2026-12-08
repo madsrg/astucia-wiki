@@ -22,17 +22,22 @@ import { updateFavoriteBtn } from '../nav/index.js';
 // descendants. While filtering, the list is flat and matches on the full path, so typing
 // `budget` finds `Department/Finance/Budget` without opening anything. Every chip shows
 // only a tag's last segment; the full path is its tooltip.
+//
+// A taxonomy *folder* (`folders` in the response) is different: it groups and is never a tag,
+// so a closed folder would show only a name nobody can tag with. Folders start open and show
+// their tags; their caret closes them. Other branches start closed.
 const TAG_CLOUD_TOP = 40;
 let _tagData     = [];
 let _tagTree     = [];
 let _tagFilter   = '';
 let _tagExpanded = false;
-const _tagOpen   = new Set();   // lower-cased paths of the branches opened
+const _tagFlipped = new Set();  // lower-cased paths of branches the user opened (or, a folder, closed)
 
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
-const buildTagTree = (tags, branches) => {
+const buildTagTree = (tags, branches, folders) => {
     const pages = new Map((branches || []).map(b => [lc(b.tag), b.pages]));
+    const isFolder = new Set(folders || []);
     const root = new Map();
     tags.forEach(({ tag, count }) => {
         let level = root, path = '', node = null;
@@ -50,7 +55,7 @@ const buildTagTree = (tags, branches) => {
     });
     const finish = (level) => [...level.values()].map(n => {
         const children = finish(n.children);
-        return { ...n, children,
+        return { ...n, children, folder: children.length > 0 && isFolder.has(lc(n.path)),
                  weight: children.length ? (pages.get(lc(n.path)) ?? n.count) : n.count };
     }).sort(byName);
     return finish(root);
@@ -70,9 +75,10 @@ const renderTagNode = (node, into) => {
         into.appendChild(tagChip(node.path, node.name, node.weight));
         return;
     }
-    const open = _tagOpen.has(lc(node.path));
+    const open = node.folder !== _tagFlipped.has(lc(node.path));
     const chip = tagChip(node.path, node.name, node.weight);
     chip.classList.add('tag-cloud-branch');
+    if (node.folder) chip.classList.add('tag-cloud-folder');
     const caret = document.createElement('button');
     caret.type = 'button';
     caret.className = 'tag-cloud-caret';
@@ -135,7 +141,7 @@ const renderTagCloud = () => {
 export const generateTagCloud = async () => {
     const result = await api.call('get_tag_cloud');
     _tagData = result.data || [];
-    _tagTree = buildTagTree(_tagData, result.branches);
+    _tagTree = buildTagTree(_tagData, result.branches, result.folders);
     renderTagCloud();
 };
 
@@ -304,7 +310,7 @@ export const init = () => {
         const caret = e.target.closest('.tag-cloud-caret');
         if (caret) {
             const key = caret.dataset.branch;
-            if (_tagOpen.has(key)) _tagOpen.delete(key); else _tagOpen.add(key);
+            if (_tagFlipped.has(key)) _tagFlipped.delete(key); else _tagFlipped.add(key);
             renderTagCloud();
             return;
         }

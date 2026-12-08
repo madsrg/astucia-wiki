@@ -5826,11 +5826,16 @@ if (isset($_REQUEST['action'])) {
                         $_tc_parents[wiki_tax_lc(implode('/', $_tc_segs))] = true;
                     }
                 }
+                // `folders` names the branches that are taxonomy folders. A folder groups and
+                // is never a tag itself, so the cloud opens it rather than showing only its name.
                 $_tc_branches = [];
+                $_tc_folders  = [];
+                $_tc_tree     = wiki_tax_index();
                 foreach (array_keys($_tc_parents) as $_tc_lc) {
                     if (isset($_tc_under[$_tc_lc])) $_tc_branches[] = $_tc_under[$_tc_lc];
+                    if (!empty($_tc_tree[$_tc_lc]['heading'])) $_tc_folders[] = $_tc_lc;
                 }
-                echo json_encode(['success' => true, 'data' => $_tc_result, 'branches' => $_tc_branches]);
+                echo json_encode(['success' => true, 'data' => $_tc_result, 'branches' => $_tc_branches, 'folders' => $_tc_folders]);
                 break;
 
             case 'get_taxonomy':
