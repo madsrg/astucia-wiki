@@ -12,7 +12,8 @@ every page is a file on disk, so a backup is an archive of one directory.
 
 **Content** — Markdown pages with **Mermaid** and draw.io diagrams · structured lists and
 JSON data pages · **YAML front matter** · page and diagram templates · attachments, and
-**files libraries** with subfolders, drag-and-drop upload and Open / Download · **paste a
+**files libraries** with subfolders, drag-and-drop upload, **a viewer for images and video**,
+rename, copy link and **drag-and-drop moves** · **Empty folder** and **Purge** a chat from a menu · **paste a
 screenshot or drag images straight into a page**, at the size you choose · copy buttons on code blocks · wikilinks and transclusion · full-text search with saved searches · a knowledge
 graph · **Wiki Pulse**: your mentions, your comments and each Space's broken links, stale
 and empty pages in one place · a **Help** dialog with every keyboard shortcut (Alt+H) ·
@@ -44,7 +45,9 @@ one of the items in Department — chosen from a dropdown and searchable as
 wiki does not touch the block at all.
 
 **AI** — AI users that read and write wiki pages, **create lists and add items to them**, and
-**hand a conversation on to each other** by mentioning another AI user · one-off agent jobs, and scheduled ones
+**hand a conversation on to each other** by mentioning another AI user, or **ask each other**
+with `wiki_ask_ai_user` · **cancel a request** and get your message back to edit, even a queued
+job · one-off agent jobs, and scheduled ones
 that run from every few minutes to once a year, or on any **cron expression** · team and
 per-page chat · **AI memory**, so an AI keeps what it learns as ordinary pages you can read
 and correct · **AI skills** — procedures an administrator writes once, in the open Agent
@@ -64,12 +67,14 @@ can go straight into the **page's own chat**, so every page gets its review wher
 discussed. Test one without acting, or run it for real on a chosen page first; a run that
 fails tells the administrators at once, with a link to its log.
 
-**Teams** — Spaces with per-user access control, including read-only Spaces · **one
+**Teams** — Spaces with per-user access control, including read-only Spaces · four roles:
+admin, editor, reader, and **commenter**, who takes part in chats without changing content · **one
 security level per site**: single sign-on (Entra ID, AD FS, Google, Keycloak…), email
 codes, both, or username and password · **automatic access** for SSO sign-ins by rules on
 their claims · mentions, page comments and a daily digest email · an optional audit log · **retention
 policies** for chat, mentions and every log the wiki writes · a REST API
-with service tokens, stored only as a hash · UI in nine languages.
+with service tokens, stored only as a hash — an AI user's token reaches it only when an
+administrator allows it · UI in nine languages.
 
 **A setup checklist** shows administrators what is set up and what is left, with wizards that
 connect an LLM provider or an email service in a minute — each tested before it is saved.
@@ -105,7 +110,7 @@ docker run -d \
     --restart=always \
     -p 8080:80 \
     -v /srv/astucia-wiki/data:/data \
-    madsrotwitt/astucia-wiki:2026.12.2
+    madsrotwitt/astucia-wiki:2026.12.3
 ```
 
 Open <http://localhost:8080>. A fresh install creates a Space called **Main** with a start
@@ -131,7 +136,7 @@ docker run -d \
     -p 8080:80 \
     -v /srv/astucia-wiki/data:/data \
     --env-file /srv/astucia-wiki/wiki.env \
-    madsrotwitt/astucia-wiki:2026.12.2
+    madsrotwitt/astucia-wiki:2026.12.3
 ```
 
 Docker parses that file itself, not a shell: **do not quote values** (`APP_TITLE=My Wiki`, not
@@ -141,7 +146,7 @@ value. Back the file up separately from the data volume; it may hold mail creden
 ## Podman
 
 The same image runs under Podman — name the registry in full,
-`docker.io/madsrotwitt/astucia-wiki:2026.12.2`. For a rootless install with a host
+`docker.io/madsrotwitt/astucia-wiki:2026.12.3`. For a rootless install with a host
 directory, add `--userns=keep-id:uid=82,gid=82 --user 0` so your files stay yours. The
 repository ships a ready-made Quadlet unit, `docker/astucia-wiki.container`, for running it
 as a systemd service with `podman auto-update`; see *With Podman* in `DOCKER.md`.
