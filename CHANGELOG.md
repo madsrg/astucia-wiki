@@ -6,6 +6,160 @@ Versions follow [CalVer](https://calver.org/) — `YYYY.M.MICRO`.
 
 ## [Unreleased]
 
+## [2026.12.3] — 2026-12-08
+
+**NB: Due to prolonged Christmas vacation the next release will not be until middle of January 2027. Merry Christmas everyone!**
+
+### Added
+- **Empty folder.** A folder's ⋯ menu has **Empty folder**, which deletes every file in it —
+  pages, lists, chats, diagrams. It asks first ("Are you sure you want to delete all files in
+  this folder?"), saying how many, with an **Include subfolders** checkbox: unticked, the
+  subfolders and what is in them are kept; ticked, they are deleted as Delete deletes a
+  folder. Each file goes through the ordinary delete, so a generated page refuses and is
+  listed, and a page's chat goes with its page. Not offered to readers or commenters, nor in a read-only
+  Space.
+- **Purge from a menu.** A chat opened as a page has **Purge** in its ⋯ menu, and the Page
+  Chat panel has a Purge button in its header: **All**, **Keep last 1**, **Keep last 5** or
+  **Keep last 10**. It asks first and keeps pinned messages, like `/purge`, which still
+  works. Not offered to readers or commenters, nor in a read-only Space.
+- **A page's chat opened as a page no longer offers Copy, Move, Rename or Backlinks.** The
+  thread goes wherever its page goes — moving or renaming the page moves it — so doing any
+  of those to the thread alone only parted it from its page. A standalone chat keeps them.
+- **A Commenter role: read, and take part in conversations.** Between Reader and Editor, for
+  people who should discuss the content without changing it. A commenter can post in chats
+  and Page Chat (and open a page's thread if it has none), @mention people, react, and
+  delete their own messages. They cannot create or change pages, lists, diagrams, folders,
+  tags or attachments, nor change a chat's topic, pin, clear or retention. **They cannot
+  start an AI user:** a `#mention` of one posts the message as written, the AI does not
+  answer, and a notice tells them why — an AI acting on their request would write what they
+  may not. Set it in Admin → Users, when approving a request, in an automatic-access rule,
+  or with `tools/set_password.php --role commenter`.
+  **AI users and API accounts can be Commenters too**: of the writing tools they get only
+  `wiki_post_chat` — not `wiki_ask_ai_user`, page, list, tag, file or memory tools — and on
+  the REST API, when allowed, the same rules as a commenting person. A commenter AI user's
+  reply that names another AI user does not hand the conversation on to it.
+- **Rename a file in a files library, and copy its link.** With one file marked, the toolbar
+  has **Rename**, which renames it where it is and never over another file, and **Copy
+  link**, which copies the link a page of this wiki uses for it
+  (`getfile.php?path=…&space=…`), ready to paste into a page. Renaming breaks links to the
+  old name, and the wiki says so when you rename. Renames are in the audit log.
+- **Insert → Image can use an image from a files library.** A *Files library* tab beside the
+  page's own attachments browses the libraries of the Space — folders and images, with
+  thumbnails — and inserts a link to the file where it is, so nothing is copied: replace the
+  image in the library and the page shows the new one. The dialog remembers the tab and
+  folder you used last.
+- **Images and videos in a files library open in a viewer, not a new tab.** Open (or a
+  double-click, or Enter) on a picture or a clip shows it over the listing; ← → step through
+  the folder's other images and videos, and Esc or a click beside it goes back. The header
+  keeps *Open in new tab* and *Download* for the file that needs them, and a clip the browser
+  cannot play says so. Other files open in a new tab as before.
+- **Videos can be seeked, and play in Safari.** Attachments and library files are now served
+  in parts when the browser asks for them (HTTP range requests), and a long download no
+  longer holds up the rest of the wiki for the person watching it.
+- **A queued AI job can be cancelled before it starts.** While a job waits for the job
+  runner — `/aiJob`, an AI user set to always run in the background, or a hand-off — its
+  "Queued" bubble in the chat page and in Page Chat has a **Cancel** button, for the person
+  who asked and for administrators. It asks first; confirming removes the job from the queue
+  and takes the request back (below). Once the runner has started the job the button goes
+  away, and a cancel that arrives just too late is refused rather than stopping the run
+  half-way. `/jobs` lists the job as *cancelled*.
+- **Cancelling a request to an AI user gives you the message back to edit.** The usual
+  reason to cancel is to change what you asked, so your message and the AI's "working"
+  bubble leave the chat and the text goes back into the message box — in the chat page and in
+  Page Chat, from the *AI is working* box, the bubble's Cancel, or a queued job's Cancel.
+  Anything you had typed since is kept. An administrator cancelling somebody else's request
+  leaves it in the chat with a "cancelled" note, as before.
+- **Outside agents are told the wiki's conventions when they connect over MCP.** The MCP
+  handshake now carries instructions, which MCP clients give their model: how links,
+  diagrams and callouts are written in this wiki, and the Space's own rules — the taxonomy,
+  managed front-matter fields, a read-only Space. The same text the wiki's own AI users are
+  given, so an outside agent writes pages the way they do.
+- **An AI user's own instructions can go to the MCP clients using its token.** A switch on
+  the AI user's *Instructions* tab, **Send these instructions to MCP clients using this AI
+  user's token** (off unless ticked), adds its prompt — or its prompt page — to the
+  handshake, after the wiki's own conventions, and lists it as the MCP prompt
+  `ai_user_instructions`, so an outside agent working with that token works within the AI
+  user's role and remit. Switching it is recorded in the audit log.
+- **One AI user can ask another for its input — and so can an outside agent** — with the new
+  tool `wiki_ask_ai_user` (US-0009). The question is posted in a chat thread (or a page's own
+  chat) addressed to the other AI user, which answers there as a background job, with its own
+  model, instructions and tools. It is governed like a hand-off: queued with the caller as
+  requester (at most 3 waiting each), refused while AI users are paused, when the one asked is
+  switched off, over its daily limit or not allowed in the Space — and two AI users that keep
+  asking each other stop after 3 steps. A `#Name` written with any other tool, or posted over
+  the REST API with a token, is still only text and starts nobody.
+- **Move files and folders in a files library by drag and drop.** Drag a file onto a folder
+  to move it there — or drag one of several marked files to move them all — or drag a whole
+  folder, with everything in it. Drop on the **..** row to move up a level. The folder under
+  the pointer lights up; a folder cannot be dropped into itself. Nothing is ever overwritten:
+  a name already taken in the destination is refused and named in the message, and the other
+  items still move. Editors and admins only, not in a read-only Space, and every move is in
+  the audit log with where it went.
+- **API accounts get API Agent Instructions too**, the same button an AI user's form has,
+  and the instructions now name the account they are for: whether it is an AI user or an API
+  account, its role and its Spaces.
+
+### Changed
+- **The realtime hub is Mercure 1.1.8**, in the Docker image and in `tools/install-mercure.sh`'s
+  examples. Publishing is faster, and the hub no longer contains a library (go-jose v3) that
+  container scanners flag; the hub never used it to check tokens. Nothing to change in
+  `config.php`. On a bare install, re-run `sudo ./tools/install-mercure.sh 1.1.8` to upgrade —
+  keys, ports and every instance's settings are kept. 1.1.7 stays the oldest version the
+  installer accepts without a warning.
+- **The API Agent Instructions and `api_schema` are up to date.** They now point an agent at
+  the MCP endpoint first (same token; the tools describe themselves), explain Spaces and
+  `list_spaces`, saving with `base` so an unseen change is not overwritten, files libraries,
+  attachments, and what gets refused. A test runs every documented call with a real token.
+
+### Security
+- **An AI user's token no longer reaches the REST API unless an administrator allows it.**
+  Through `mcp.php` every call an outside agent makes with an AI user's token passes that AI
+  user's tool choice, the pause and every other check; `api.php` and `getfile.php` were a
+  wider door with only the role in the way. They now answer 403 ("use the MCP endpoint") to
+  an AI user's token, until **Allow REST API access with this token** is ticked in
+  Admin → AI Users → Limits & access — **off for every AI user, existing ones included. If a
+  script uses an AI user's token on the REST API, tick the box for it, or give the script an
+  API account.** MCP, API accounts and the wiki's own AI runs are not affected. Allowing and
+  refusing it is in the audit log.
+- **With REST allowed, an AI user with no writing tool ticked is read-only there** — the tool
+  choice meant read-only, and REST has no per-tool switch.
+
+### Fixed
+- **Insert → Image with a name in parentheses.** An image called `photo (1).png` — the name a
+  files library gives a second upload of the same file — produced a broken Markdown link.
+- **`tag:Mammal` finds pages tagged `Animal class/Mammal`.** A tag search compared from the
+  top of the taxonomy, so a term had to be typed with its whole branch. It now also matches
+  a term by its own name, and the terms below it, in Advanced Search, `wiki_search_pages`
+  and over MCP. Whole names only: `tag:Mam` finds nothing. A name used in two branches finds
+  both. Clicking a tag still shows exactly that tag.
+- **The tag cloud shows the tags in a taxonomy folder.** A folder such as *Animal class* was
+  drawn closed, so the Tags pane showed only the folder's name — which is not a tag — and
+  none of the terms pages carry (*Mammal*, *Bird*). A folder now starts open, with its name
+  as a heading over its tags; its arrow still closes it. A term with narrower terms
+  (`Finance` › `Budget`) is a tag itself and still starts closed.
+- **Cancel now stops the AI.** In the chat page, Cancel in the *AI is working* box only closed
+  the box: the AI went on working and its answer appeared anyway. In Page Chat the bubble
+  turned into "Request cancelled", but the answer still arrived later as a new message. A
+  cancelled run now stops before its next call to the model and posts nothing. Anything it
+  had already done with its tools (a page it wrote, say) stays done.
+- **`/aiJob` shows what you typed.** The message in the chat included the whole recent
+  conversation the AI is given, not just your request.
+- **Insert → Link to page can link to a chat, list, diagram or saved search.** They were
+  listed in the page picker, but clicking one did nothing. Include page now lists only
+  Markdown pages, and the folders that hold one, since it pastes the page's text in.
+- **With two AI users in one message, the first one mentioned answers.** The wiki started the
+  one with the *longer name*, wherever it stood — so "#Writer draft it, then #Reviewer check
+  it" started Reviewer — and the chat page and Page Chat took whichever came first in the list
+  of users, so the browser could wait for one AI user while the other answered. Now both follow
+  one rule: the first AI user mentioned answers; the others are only named in the message, which
+  the one answering sees, and it can hand the conversation on by mentioning one in its reply.
+- **Two documented API calls did not work as written.** `update_tags` takes the page `id` and
+  a JSON list of tags (it was documented with `file=` and comma-separated tags, and refused
+  that), and `get_path_from_id` takes `pageid`, not `id`. Search was documented with fields
+  it does not return.
+- **Creating a page in a folder that does not exist says so** — "The folder … does not exist.
+  Create it first" — instead of "Could not create file.", so an agent or script can fix it.
+
 ## [2026.12.2] — 2026-12-02
 
 ### Added
