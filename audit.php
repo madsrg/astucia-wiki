@@ -201,6 +201,7 @@ const WIKI_AUDIT_ACTIONS = [
     'delete_folder_file' => ['delete',  'attachment', null],
     'create_library_folder' => ['create', 'folder',   null],
     'upload_to_folder'   => ['attach',  'attachment', null],
+    'move_library_item'  => ['rename',  'attachment', null],   // object and object_new set in api.php
     'rename_library_item' => ['rename', 'attachment', null],   // object and object_new set in api.php
     'git_restore'        => ['restore', 'page',       'file'],
     'retarget_wikilinks' => ['update',  'page',       'new_path'],

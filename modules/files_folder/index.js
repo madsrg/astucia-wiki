@@ -350,7 +350,49 @@ const renderFiles = (entries) => {
      * A folder row opens on click. A file row is marked or unmarked on click and opened on
      * double-click; from the keyboard, Space marks and Enter opens.
      */
+    const movable = canUpload();
+    const wireDrag = (el, entry) => {
+        if (!movable) return;
+        // The ".." row is only ever a target; everything else can be picked up too.
+        if (!entry.up) {
+            el.draggable = true;
+            el.addEventListener('dragstart', (e) => {
+                // A marked file carries every marked file with it; anything else goes alone.
+                dragItems = entry.type !== 'dir' && selected.has(entry.rel) ? [...selected] : [entry.rel];
+                e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(dragItems));
+                e.dataTransfer.effectAllowed = 'move';
+                el.classList.add('ff-dragging');
+            });
+            el.addEventListener('dragend', () => {
+                dragItems = null;
+                el.classList.remove('ff-dragging');
+                container.querySelectorAll('.ff-drop-into').forEach(x => x.classList.remove('ff-drop-into'));
+            });
+        }
+        if (entry.type !== 'dir') return;
+        const ours = (e) => dragItems && [...(e.dataTransfer?.types || [])].includes(DRAG_TYPE);
+        el.addEventListener('dragover', (e) => {
+            if (!ours(e) || !canDropInto(dragItems, entry.rel)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            el.classList.add('ff-drop-into');
+        });
+        el.addEventListener('dragleave', (e) => {
+            if (!el.contains(e.relatedTarget)) el.classList.remove('ff-drop-into');
+        });
+        el.addEventListener('drop', (e) => {
+            if (!ours(e)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            el.classList.remove('ff-drop-into');
+            const items = dragItems;
+            dragItems = null;
+            if (canDropInto(items, entry.rel)) moveItems(items, entry.rel);
+        });
+    };
+
     const wireRow = (el, entry) => {
+        wireDrag(el, entry);
         if (entry.type === 'dir') {
             el.classList.add('fv-row');
             el.title = entry.up ? t('folder.up') : entry.name;

@@ -1085,7 +1085,7 @@ if (isset($_REQUEST['action'])) {
     $edit_actions  = ['save', 'create_file', 'save_message_page', 'create_folder', 'create_diagram', 'create_list', 'create_chat', 'create_search',
                       'post_chat_message', 'queue_agent_job', 'toggle_chat_debug', 'delete_chat_message', 'cancel_pending_chat_message', 'cancel_agent_job', 'update_chat_topic', 'purge_chat_messages', 'set_chat_retention', 'toggle_sticky',
                       'create_filesfolder', 'delete', 'move', 'copy_page', 'upload_attachment',
-                      'delete_attachment', 'upload_to_folder', 'delete_folder_file', 'create_library_folder', 'rename_library_item', 'update_tags', 'sync_fm_tags',
+                      'delete_attachment', 'upload_to_folder', 'delete_folder_file', 'create_library_folder', 'move_library_item', 'rename_library_item', 'update_tags', 'sync_fm_tags',
                       'save_diagram_svg', 'upload_page', 'create_space', 'rename_space', 'set_git_commit', 'commit_snapshot', 'git_restore',
                       'retarget_wikilinks', 'set_frontmatter', 'geocode', 'generator_render', 'generator_detach', 'generator_preview', 'generator_sources', 'generator_create', 'generator_settings'];
     $admin_actions = ['admin_setup_status', 'admin_setup_startup', 'admin_mail_settings', 'admin_mail_test', 'admin_mail_save', 'admin_mail_remove', 'admin_get_generators', 'admin_chat_retention', 'admin_frontmatter_settings', 'admin_map_settings', 'admin_mention_settings', 'admin_ai_memory_settings', 'admin_ai_usage_settings', 'admin_ai_pause', 'admin_system_info', 'admin_prompt_gallery',
@@ -4693,6 +4693,42 @@ if (isset($_REQUEST['action'])) {
                 @chmod($ff_dir . '/' . $ff_final, 0644);
                 wiki_audit_object($_audit, rtrim((string)$_POST['folder_path'], '/') . '/' . ($ff_sub === '' ? '' : $ff_sub . '/') . $ff_final);
                 echo json_encode(['success' => true, 'name' => $ff_final, 'renamed' => $ff_final !== $ff_name]);
+                break;
+
+            case 'move_library_item':
+                // Drag and drop inside a files library: one file or folder (`rel`) into another
+                // folder of the same library (`dest`, library-relative, '' = the library's top).
+                // One item per request, as the folder listing's bulk Move does, so each is
+                // audited and a failure names its item. Both ends come through ff_library_dir(),
+                // so the dot-name rule and the Space guard apply to each.
+                $ml_lib  = (string)($_POST['folder_path'] ?? '');
+                $ml_rel  = (string)($_POST['rel'] ?? '');
+                if (trim($ml_rel, '/') === '') throw new Exception('Nothing to move.');
+                [$ml_root, $ml_src, $ml_srel] = ff_library_dir($ml_lib, $ml_rel);
+                [, $ml_dest, $ml_drel]        = ff_library_dir($ml_lib, (string)($_POST['dest'] ?? ''));
+                $ml_name   = basename($ml_srel);
+                $ml_target = $ml_dest . '/' . $ml_name;
+                $ml_obj    = rtrim($ml_lib, '/') . '/';
+                wiki_audit_object($_audit, $ml_obj . $ml_srel);
+                if ($_audit !== null) $_audit['fields']['object_new'] = ltrim($ml_obj . ($ml_drel === '' ? '' : $ml_drel . '/') . $ml_name, '/');
+                if (!file_exists($ml_src) && !is_link($ml_src)) throw new Exception('"' . $ml_name . '" is no longer there.');
+                if (!is_dir($ml_dest)) throw new Exception('The destination folder does not exist.');
+                // Both ends must really be inside the library, so a symlink cannot carry a move out.
+                $ml_root_real = realpath($ml_root);
+                $ml_inside = fn($p) => ($r = realpath($p)) !== false && ($r === $ml_root_real || str_starts_with($r, $ml_root_real . '/'));
+                if (!$ml_inside(dirname($ml_src)) || !$ml_inside($ml_dest)) throw new Exception('Not inside the files library.');
+                if (dirname($ml_srel) === ($ml_drel === '' ? '.' : $ml_drel)) { echo json_encode(['success' => true, 'unchanged' => true]); break; }
+                // A folder cannot go into itself or anywhere below itself.
+                if (is_dir($ml_src) && ($ml_drel === $ml_srel || str_starts_with($ml_drel . '/', $ml_srel . '/'))) {
+                    throw new Exception('A folder cannot be moved into itself.');
+                }
+                // Never overwrite — the library's rule everywhere. A move that quietly renamed
+                // ("name (1)") would leave people looking for a file under the name they gave it.
+                if (file_exists($ml_target) || is_link($ml_target)) {
+                    throw new Exception('"' . $ml_name . '" already exists in that folder.');
+                }
+                if (!@rename($ml_src, $ml_target)) throw new Exception('Move failed.');
+                echo json_encode(['success' => true, 'rel' => ($ml_drel === '' ? '' : $ml_drel . '/') . $ml_name]);
                 break;
 
             case 'rename_library_item':
