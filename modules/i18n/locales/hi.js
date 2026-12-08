@@ -367,6 +367,9 @@ export default {
     'chat.cmd.purge-confirm': 'अंतिम {keep} संदेश(ओं) को छोड़कर सभी हटाएँ? पिन किए गए संदेश रखे जाते हैं। इसे पूर्ववत नहीं किया जा सकता।',
     'chat.cmd.purge-confirm-all': 'पिन किए गए संदेशों को छोड़कर इस थ्रेड के सभी संदेश हटाएँ? इसे पूर्ववत नहीं किया जा सकता।',
     'chat.cmd.purge-btn': 'साफ़ करें',
+    'chat.purge-menu': 'साफ़ करें',
+    'chat.purge-all': 'सभी',
+    'chat.purge-keep': 'आख़िरी {n} रखें',
     'chat.cmd.purge-fail': 'संदेश साफ़ करने में विफल',
 
     // Link lightbox
@@ -2247,6 +2250,7 @@ export default {
     'page-chat.open-btn': 'पृष्ठ चैट',
     'page-chat.open-btn-has': "पेज चैट — इस पेज की एक चैट है",
     'page-chat.delete-btn': "पेज चैट हटाएँ",
+    'page-chat.purge-btn': 'संदेश साफ़ करें',
     'page-chat.delete-confirm': "इस पेज की चैट हटाएँ? इसके सभी संदेश हटा दिए जाएँगे। पेज खुद बना रहेगा।",
     'page-chat.deleted': "पेज चैट हटा दी गई",
     'page-chat.delete-failed': "पेज चैट हटाई नहीं जा सकी",

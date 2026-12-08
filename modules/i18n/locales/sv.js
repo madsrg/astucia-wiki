@@ -237,6 +237,9 @@ export default {
     'chat.cmd.purge-confirm':   'Ta bort alla utom de {keep} senaste meddelandena? Fästa meddelanden behålls. Det går inte att ångra.',
     'chat.cmd.purge-confirm-all': 'Ta bort alla meddelanden i den här tråden utom de fästa? Det går inte att ångra.',
     'chat.cmd.purge-btn':       'Rensa',
+    'chat.purge-menu': 'Rensa',
+    'chat.purge-all': 'Alla',
+    'chat.purge-keep': 'Behåll de senaste {n}',
     'chat.cmd.purge-fail':      'Det gick inte att rensa meddelandena',
 
     'link.title': 'Länk till sida', 'link.space-label': 'Space:',
@@ -2064,6 +2067,7 @@ export default {
     'page-chat.open-btn': 'Sidchatt',
     'page-chat.open-btn-has': "Sidchatt — sidan har en chatt",
     'page-chat.delete-btn': "Ta bort sidchatt",
+    'page-chat.purge-btn': 'Rensa meddelanden',
     'page-chat.delete-confirm': "Ta bort sidans chatt? Alla dess meddelanden tas bort. Själva sidan finns kvar.",
     'page-chat.deleted': "Sidchatten är borttagen",
     'page-chat.delete-failed': "Det gick inte att ta bort sidchatten",

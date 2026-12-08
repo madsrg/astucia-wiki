@@ -240,6 +240,9 @@ export default {
     'chat.cmd.purge-confirm':   'Slet alle undtagen de {keep} seneste besked(er)? Fastgjorte beskeder beholdes. Dette kan ikke fortrydes.',
     'chat.cmd.purge-confirm-all': 'Slet alle beskeder i denne tråd undtagen de fastgjorte? Dette kan ikke fortrydes.',
     'chat.cmd.purge-btn':       'Ryd op',
+    'chat.purge-menu': 'Ryd op',
+    'chat.purge-all': 'Alle',
+    'chat.purge-keep': 'Behold de sidste {n}',
     'chat.cmd.purge-fail':      'Kunne ikke rydde op i beskederne',
 
     'link.title': 'Link til side', 'link.space-label': 'Space:',
@@ -2052,6 +2055,7 @@ export default {
     'page-chat.open-btn': 'Sidechat',
     'page-chat.open-btn-has': "Sidechat — siden har en chat",
     'page-chat.delete-btn': "Slet sidechat",
+    'page-chat.purge-btn': 'Ryd beskeder',
     'page-chat.delete-confirm': "Slet sidens chat? Alle dens beskeder slettes. Selve siden bliver.",
     'page-chat.deleted': "Sidechatten er slettet",
     'page-chat.delete-failed': "Kunne ikke slette sidechatten",

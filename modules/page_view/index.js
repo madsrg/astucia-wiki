@@ -599,7 +599,7 @@ export const showBlankPage = async () => {
      'attachments-section', 'save-btn', 'cancel-btn', 'search-btn', 'edit-btn',
      'diagram-edit-btn', 'copy-btn', 'move-btn', 'backlinks-btn', 'print-btn', 'metadata-btn',
      'graph-focus-btn', 'page-chat-btn', 'share-btn', 'chat-topic-btn', 'chat-dock-btn', 'toc-btn',
-     'editor-mode-group', 'git-history-btn', 'git-commit-toggle-btn',
+     'chat-purge-btn', 'chat-purge-sub', 'editor-mode-group', 'git-history-btn', 'git-commit-toggle-btn',
      'git-snapshot-btn'].forEach(id =>
         document.getElementById(id)?.classList.add('hidden'));
     document.getElementById('edit-btn').disabled = true;
@@ -932,10 +932,11 @@ export const loadPage = async (path, id, tags, opts = {}) => {
     // instead. Only a thread that *has* a page — a standalone one made with New → Chat
     // has no `.md` beside it, and the button's absence is how you can tell which kind
     // of thread you are in.
+    // A page's own thread: a .chat with a .md of the same name beside it.
+    const isPageThread = isChat && !!treeEntry(path.replace(/\.chat$/i, '.md'));
     const _dockBtn = document.getElementById('chat-dock-btn');
     if (_dockBtn) {
-        const _siblingMd = isChat ? path.replace(/\.chat$/i, '.md') : '';
-        _dockBtn.classList.toggle('hidden', !isChat || !treeEntry(_siblingMd));
+        _dockBtn.classList.toggle('hidden', !isPageThread);
         // On mobile there is no panel beside the page, so the same button goes back to it.
         const _dockKey = state.isMobile ? 'page-chat.back-to-page' : 'page-chat.dock-btn';
         _dockBtn.setAttribute('data-i18n-title', _dockKey);
@@ -944,9 +945,16 @@ export const loadPage = async (path, id, tags, opts = {}) => {
     document.getElementById('share-btn')?.classList.toggle('hidden', !isMarkdownPage);
     const pageChatMod = await import('../page_chat/index.js');
     pageChatMod.closePanel();
-    document.getElementById('copy-btn').classList.remove('hidden');
-    document.getElementById('move-btn').classList.remove('hidden');
-    document.getElementById('backlinks-btn').classList.toggle('hidden', isSearch);
+    // A page's thread goes where its page goes: moving or renaming the page moves it
+    // (page_chat.php), and copying, moving or renaming the thread on its own would only
+    // part it from its page. Nothing links to it either — it is reached from the page.
+    document.getElementById('copy-btn').classList.toggle('hidden', isPageThread);
+    document.getElementById('move-btn').classList.toggle('hidden', isPageThread);
+    document.getElementById('rename-btn').classList.toggle('hidden', isPageThread);
+    document.getElementById('backlinks-btn').classList.toggle('hidden', isSearch || isPageThread);
+    // Purge (⋯ menu) for any thread opened as a page; its choices start folded.
+    document.getElementById('chat-purge-btn')?.classList.toggle('hidden', !isChat);
+    document.getElementById('chat-purge-sub')?.classList.add('hidden');
     // Front matter is a Markdown-file thing; a .list or .chat cannot carry one. Keyed on
     // the `isMarkdownPage` local like the two buttons above, rather than on
     // state.currentPageType — one source of truth for "is this a Markdown page" in this

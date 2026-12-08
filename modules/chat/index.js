@@ -16,6 +16,7 @@ import { newClientRef, cancelAiRequest, restoreToComposer } from '../core/chat_c
 import { aiStatusStep, jobStatusElementId, syncJobStatus, stopJobStatus, jobCancelButton } from '../core/ai_status.js';
 import { getFocusAi, setFocusAi, applyFocus, createFocusChip, firstMentionedAi } from '../core/chat_focus.js';
 import { openSaveMessageDialog } from '../chat_save/index.js';
+import { purgeChoiceButtons, purgeChat } from '../core/chat_purge.js';
 
 const REACTIONS  = ['👍','👎','❤️','😂','😮','🎉','🔥'];
 const CHAT_COMMANDS = [
@@ -875,7 +876,35 @@ const autoResize = (el) => {
 
 // ── Init (runs once at page load) ─────────────────────────────────────────────
 
+// ⋯ menu → Purge, for a thread opened as a page. The item unfolds its choices in place
+// rather than closing the menu; a choice closes it (the menu's own click handler) and asks.
+const wirePurgeMenu = () => {
+    const btn = document.getElementById('chat-purge-btn');
+    const sub = document.getElementById('chat-purge-sub');
+    if (!btn || !sub) return;
+    const fold = () => { sub.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); };
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!sub.classList.contains('hidden')) { fold(); return; }
+        sub.replaceChildren(...purgeChoiceButtons('file-actions-menu-item file-actions-submenu-item'));
+        sub.classList.remove('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+    });
+    sub.addEventListener('click', async (e) => {
+        const choice = e.target.closest('[data-keep]');
+        if (!choice) return;
+        fold();
+        const path = state.currentPagePath;
+        if (state.currentPageType !== 'chat' || !path) return;
+        const data = await purgeChat(path, Number(choice.dataset.keep));
+        if (data && state.currentPagePath === path) renderChatView(_applyFullDataToWindow(data), _hasMore, false);
+    });
+    // Opening the menu again starts with the choices folded.
+    document.getElementById('file-actions-menu-btn')?.addEventListener('click', fold);
+};
+
 export const init = () => {
+    wirePurgeMenu();
     const sendBtn     = document.getElementById('chat-send-btn');
     const textarea    = document.getElementById('chat-input');
     const emojiBtn    = document.getElementById('chat-emoji-btn');

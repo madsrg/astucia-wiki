@@ -16,6 +16,7 @@ import { newClientRef, cancelAiRequest, restoreToComposer } from '../core/chat_c
 import { aiStatusStep, jobStatusElementId, syncJobStatus, stopJobStatus, jobCancelButton } from '../core/ai_status.js';
 import { getFocusAi, setFocusAi, renameFocusKey, applyFocus, createFocusChip, firstMentionedAi } from '../core/chat_focus.js';
 import { treeEntry, revealAndSelectFile, refreshFileTree } from '../file_tree/index.js';
+import { purgeChoiceButtons, purgeChat } from '../core/chat_purge.js';
 
 const POLL_MS = 5000;
 const POLL_SLOW_MS = 120000;   // the safety net while push is live; see modules/realtime
@@ -1087,7 +1088,34 @@ const _showBesidePage = async () => {
     await openPageChat(mdPath);
 };
 
+// The panel header's Purge button: a small menu of the same choices as the ⋯ menu's.
+const wirePurgeButton = () => {
+    const btn  = document.getElementById('pc-purge-btn');
+    const menu = document.getElementById('pc-purge-menu');
+    if (!btn || !menu) return;
+    const close = () => { menu.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); };
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!menu.classList.contains('hidden')) { close(); return; }
+        menu.replaceChildren(...purgeChoiceButtons('file-actions-menu-item'));
+        menu.classList.remove('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+    });
+    menu.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const choice = e.target.closest('[data-keep]');
+        if (!choice) return;
+        close();
+        const path = _pcPath;
+        if (!path) return;
+        const data = await purgeChat(path, Number(choice.dataset.keep));
+        if (data && _pcPath === path) { _pcData = data; renderMessages(_pcData.messages || [], false); }
+    });
+    document.addEventListener('click', close);
+};
+
 export const init = () => {
+    wirePurgeButton();
     // Same as modules/chat: a changed user list repaints the avatars already drawn.
     window.addEventListener('wiki:users', (e) => {
         _aiUids = new Set((e.detail || []).filter(u => u.is_ai).map(u => u.uid));

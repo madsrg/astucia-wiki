@@ -237,6 +237,9 @@ export default {
     'chat.cmd.purge-confirm':   'Supprimer tous les messages sauf les {keep} derniers ? Les messages épinglés sont conservés. Cette action est irréversible.',
     'chat.cmd.purge-confirm-all': 'Supprimer tous les messages de ce fil sauf ceux épinglés ? Cette action est irréversible.',
     'chat.cmd.purge-btn':       'Purger',
+    'chat.purge-menu': 'Purger',
+    'chat.purge-all': 'Tous',
+    'chat.purge-keep': 'Garder les {n} derniers',
     'chat.cmd.purge-fail':      'Impossible de purger les messages',
 
     'link.title': 'Lien vers une page', 'link.space-label': 'Space :',
@@ -2064,6 +2067,7 @@ export default {
     'page-chat.open-btn': 'Chat de la page',
     'page-chat.open-btn-has': "Chat de page — cette page a un chat",
     'page-chat.delete-btn': "Supprimer le chat de page",
+    'page-chat.purge-btn': 'Purger les messages',
     'page-chat.delete-confirm': "Supprimer le chat de cette page ? Tous ses messages sont supprimés. La page elle-même est conservée.",
     'page-chat.deleted': "Chat de page supprimé",
     'page-chat.delete-failed': "Impossible de supprimer le chat de page",

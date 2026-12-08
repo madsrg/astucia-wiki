@@ -504,6 +504,11 @@ body {
 .file-actions-menu-item:hover { background: #f0f4f8; }
 .file-actions-menu-item.hidden { display: none; }
 .file-actions-menu-item svg { flex-shrink: 0; opacity: 0.7; }
+/* Purge's choices unfold under it, indented, rather than in a flyout a narrow screen clips. */
+.file-actions-menu-caret { margin-left: auto; padding-left: 0.75rem; opacity: 0.6; transition: transform 0.15s; }
+#chat-purge-btn[aria-expanded="true"] .file-actions-menu-caret { transform: rotate(90deg); }
+.file-actions-submenu-item { padding-left: 2rem; }
+.ff-empty-subs { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; cursor: pointer; }
 .file-actions-menu-item-danger { color: var(--accent-danger); }
 .file-actions-menu-item-danger:hover { background: #fff5f5; }
 .file-actions-menu-sep { height: 1px; background: var(--border-color); margin: 3px 4px; }
@@ -1874,6 +1879,8 @@ body.mobile #viewer-content .code-copy-btn { opacity: 1; }
 :is(.role-reader, .space-readonly) .pane-tab[data-pane="saved"],
 :is(.role-reader, .space-readonly) #delete-btn,
 :is(.role-reader, .space-readonly) #pc-delete-btn,
+:is(.role-reader, .space-readonly) #pc-purge-btn,
+:is(.role-reader, .space-readonly) #chat-purge-btn,
 :is(.role-reader, .space-readonly) #copy-btn,
 :is(.role-reader, .space-readonly) #move-btn,
 :is(.role-reader, .space-readonly) #rename-btn,
@@ -2621,7 +2628,8 @@ button.avatar-circle:hover, button.avatar-circle:focus-visible { border-color: v
 .pc-panel-title { font-size: 0.82rem; font-weight: 600; color: var(--text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The header's two buttons — open as a page, and close — share one look; only the
    glyph differs (an icon vs. a ×, hence the font-size on the close one alone). */
-.pc-panel-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.pc-panel-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; position: relative; }
+.pc-purge-menu { top: calc(100% + 4px); right: 0; }
 .pc-close-btn, .pc-panel-btn { background: none; border: none; color: var(--accent-gray); cursor: pointer; padding: 0 4px; line-height: 1; display: flex; align-items: center; }
 .pc-close-btn { font-size: 1.1rem; }
 .pc-close-btn:hover, .pc-panel-btn:hover { color: var(--text-color); }

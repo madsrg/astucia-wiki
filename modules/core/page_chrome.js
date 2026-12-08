@@ -34,7 +34,7 @@ export const PAGE_SCOPED_CONTROLS = [
     'diagram-edit-btn', 'toc-btn', 'page-chat-btn', 'chat-dock-btn', 'chat-topic-btn',
     // Things that act on this page.
     'share-btn', 'graph-focus-btn', 'copy-btn', 'backlinks-btn', 'metadata-btn',
-    'print-btn',
+    'print-btn', 'chat-purge-btn', 'chat-purge-sub',
     // Git, which is per page as well as per space.
     'git-history-btn', 'git-commit-toggle-btn', 'git-snapshot-btn',
 ];

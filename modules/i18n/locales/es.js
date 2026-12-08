@@ -237,6 +237,9 @@ export default {
     'chat.cmd.purge-confirm':   '¿Eliminar todos excepto los últimos {keep} mensaje(s)? Los mensajes fijados se conservan. Esta acción no se puede deshacer.',
     'chat.cmd.purge-confirm-all': '¿Eliminar todos los mensajes de este hilo excepto los fijados? Esta acción no se puede deshacer.',
     'chat.cmd.purge-btn':       'Purgar',
+    'chat.purge-menu': 'Purgar',
+    'chat.purge-all': 'Todos',
+    'chat.purge-keep': 'Conservar los últimos {n}',
     'chat.cmd.purge-fail':      'No se pudieron purgar los mensajes',
 
     'link.title': 'Enlazar a página', 'link.space-label': 'Space:',
@@ -2064,6 +2067,7 @@ export default {
     'page-chat.open-btn': 'Chat de la página',
     'page-chat.open-btn-has': "Chat de página — esta página tiene un chat",
     'page-chat.delete-btn': "Eliminar chat de página",
+    'page-chat.purge-btn': 'Purgar mensajes',
     'page-chat.delete-confirm': "¿Eliminar el chat de esta página? Se eliminan todos sus mensajes. La página se conserva.",
     'page-chat.deleted': "Chat de página eliminado",
     'page-chat.delete-failed': "No se pudo eliminar el chat de página",

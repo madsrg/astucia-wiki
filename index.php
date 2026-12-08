@@ -77,6 +77,10 @@ $setupAutoshow = $userRole === 'admin' && !$isAnonymous && wiki_setup_autoshow()
             <div class="pc-panel-header">
                 <span class="pc-panel-title" id="pc-panel-title" data-i18n="page-chat.panel-title">Page Chat</span>
                 <span class="pc-panel-actions">
+                    <button id="pc-purge-btn" class="pc-panel-btn" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n-title="page-chat.purge-btn" title="Purge messages">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H8l-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L12.4 20"/><line x1="8.5" y1="9.5" x2="14.5" y2="15.5"/></svg>
+                    </button>
+                    <div id="pc-purge-menu" class="file-actions-menu pc-purge-menu hidden" role="menu"></div>
                     <button id="pc-delete-btn" class="pc-panel-btn pc-delete-btn" data-i18n-title="page-chat.delete-btn" title="Delete page chat">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
                     </button>
@@ -278,6 +282,11 @@ $setupAutoshow = $userRole === 'admin' && !$isAnonymous && wiki_setup_autoshow()
                                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                                     <span data-i18n="header.print">Print</span>
                                 </button>
+                                <button id="chat-purge-btn" class="file-actions-menu-item hidden" type="button" aria-expanded="false" data-i18n-title="chat.purge-menu">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H8l-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L12.4 20"/><line x1="8.5" y1="9.5" x2="14.5" y2="15.5"/></svg>
+                                    <span data-i18n="chat.purge-menu">Purge</span><span class="file-actions-menu-caret" aria-hidden="true">›</span>
+                                </button>
+                                <div id="chat-purge-sub" class="file-actions-submenu hidden"></div>
                                 <div class="file-actions-menu-sep"></div>
                                 <button id="delete-btn" class="file-actions-menu-item file-actions-menu-item-danger" data-i18n-title="header.delete">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>

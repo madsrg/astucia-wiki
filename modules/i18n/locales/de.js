@@ -237,6 +237,9 @@ export default {
     'chat.cmd.purge-confirm':   'Alle außer den letzten {keep} Nachricht(en) löschen? Angeheftete Nachrichten bleiben erhalten. Dies kann nicht rückgängig gemacht werden.',
     'chat.cmd.purge-confirm-all': 'Alle Nachrichten in diesem Thread außer den angehefteten löschen? Dies kann nicht rückgängig gemacht werden.',
     'chat.cmd.purge-btn':       'Bereinigen',
+    'chat.purge-menu': 'Bereinigen',
+    'chat.purge-all': 'Alle',
+    'chat.purge-keep': 'Letzte {n} behalten',
     'chat.cmd.purge-fail':      'Nachrichten konnten nicht bereinigt werden',
 
     'link.title': 'Link zu Seite', 'link.space-label': 'Space:',
@@ -2064,6 +2067,7 @@ export default {
     'page-chat.open-btn': 'Seiten-Chat',
     'page-chat.open-btn-has': "Seitenchat — diese Seite hat einen Chat",
     'page-chat.delete-btn': "Seitenchat löschen",
+    'page-chat.purge-btn': 'Nachrichten bereinigen',
     'page-chat.delete-confirm': "Den Chat dieser Seite löschen? Alle Nachrichten werden gelöscht. Die Seite selbst bleibt.",
     'page-chat.deleted': "Seitenchat gelöscht",
     'page-chat.delete-failed': "Der Seitenchat konnte nicht gelöscht werden",
